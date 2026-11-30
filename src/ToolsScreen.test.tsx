@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, expect, it, vi } from 'vitest'
 import ToolsScreen from './ToolsScreen'
 import BarbellCalculator, { initialBarSetup } from './BarbellCalculator'
-import { ExerciseWeightProvider } from './ExerciseWeight'
+import { ExerciseWeightButton, ExerciseWeightProvider } from './ExerciseWeight'
 import { StorageProvider } from './lib/storage'
 import { resetRest, setRestPreset } from './lib/rest-clock'
 
@@ -159,4 +159,26 @@ it('calcula desde la ficha, vuelve al mismo botón y conserva el montaje al abri
   fireEvent.click(screen.getByRole('button',{name:'Todas las herramientas'}))
   fireEvent.click(screen.getByRole('button',{name:/Barra y discos/}))
   expect(screen.getByLabelText('Peso total').textContent).toBe('65 kg')
+})
+
+
+it('prepara la calculadora con la serie confirmada de barra, diferencia la marca manual y omite la sugerencia para máquina', () => {
+  HTMLDialogElement.prototype.showModal=function(){this.setAttribute('open','')}
+  HTMLDialogElement.prototype.close=function(){this.removeAttribute('open')}
+  const prepareHip=vi.fn()
+  const base={id:'fixture',date:'2026-11-30',hipThrustKg:42.5,hipThrustReps:9,notes:''}
+  const view=(source:'manual'|'barbell',id:string)=> <ExerciseWeightProvider value={{hipMark:{...base,source}, prepareHip,calculator:<div>Calculadora de prueba</div>}}>
+    <ExerciseWeightButton exerciseName="Variante de prueba" hevyId={id}/>
+  </ExerciseWeightProvider>
+  const rendered=render(view('barbell','D57C2EC7'))
+  expect(screen.getByText(/Última sesión con barra/)).toBeTruthy()
+  const launch=screen.getByRole('button',{name:'Usar este peso'})
+  fireEvent.click(launch)
+  expect(prepareHip).toHaveBeenCalledWith(42.5)
+  fireEvent.click(screen.getByRole('button',{name:'Volver al ejercicio'}))
+  expect(document.activeElement).toBe(launch)
+  rendered.rerender(view('manual','D57C2EC7'))
+  expect(screen.getByText(/Última marca manual/)).toBeTruthy()
+  rendered.rerender(view('barbell','1234ABCD'))
+  expect(screen.queryByRole('button',{name:'Usar este peso'})).toBeNull()
 })

@@ -1,5 +1,9 @@
 import type { ProgressLog } from '../types'
 import { validDate } from './dates'
+import type { Attendance } from './attendance'
+import { recordedExerciseId } from './previous-exercise-sets'
+
+export const barbellHipThrustId = 'D57C2EC7'
 
 export type HipGoal = { kg: number; reps: number }
 
@@ -19,6 +23,26 @@ export function hipMarksThrough(logs: ProgressLog[], today: string): HipMark[] {
     Number.isFinite(log.hipThrustKg) && log.hipThrustKg >= 0
   ).sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id))
 }
+
+// Sort each day from lightest to heaviest; its last mark is the strongest actual set.
+export function barbellHipMarks(receipts: Attendance[], today: string): HipMark[] {
+  const marks: HipMark[] = []
+  for (const receipt of receipts) {
+    if (receipt.date > today) continue
+    for (const group of receipt.performedSets ?? []) {
+      const name = receipt.exerciseNames?.[group.exerciseIndex]
+      if (!name || group.unit !== 'reps' || group.perSide || recordedExerciseId(name, group.hevyId) !== barbellHipThrustId) continue
+      for (const set of group.sets) {
+        if (set.kg === undefined) continue
+        marks.push({id:`set-${receipt.date}-${group.exerciseIndex}-${set.number}`, date:receipt.date, notes:'',
+          hipThrustKg:set.kg, ...(set.amount !== undefined && {hipThrustReps:set.amount})})
+      }
+    }
+  }
+  return marks.sort((a,b) => a.date.localeCompare(b.date) || a.hipThrustKg - b.hipThrustKg || (a.hipThrustReps ?? 0) - (b.hipThrustReps ?? 0))
+}
+
+export const dailyBarbellBest = (sorted: HipMark[]) => sorted.filter((mark,index) => sorted[index + 1]?.date !== mark.date)
 
 export function goalComparison(goal: HipGoal, marks: HipMark[]) {
   const latest = marks[marks.length - 1]

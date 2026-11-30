@@ -26,7 +26,7 @@ export function selectRestSession(user: { id: string; last_sign_in_at?: string; 
     const saved = restoring ? JSON.parse(sessionStorage.getItem(storageKey(nextOwner)) || 'null') : null
     if (saved?.login === nextLogin && Number.isInteger(saved.preset) && saved.preset > 0 && saved.preset <= 300 &&
         (saved.endsAt === null || Number.isSafeInteger(saved.endsAt) && saved.endsAt > 0) &&
-        (saved.paused === null || Number.isInteger(saved.paused) && saved.paused > 0 && saved.paused <= 900 && saved.endsAt === null)) {
+        (saved.paused === null || Number.isInteger(saved.paused) && saved.paused > 0 && saved.paused <= maxRestSeconds && saved.endsAt === null)) {
       clock = { preset: saved.preset, endsAt: saved.endsAt, paused: saved.paused }
     } else if (nextOwner) sessionStorage.removeItem(storageKey(nextOwner))
   } catch { /* The clock also works in memory. */ }
@@ -46,6 +46,14 @@ export const useRestPreset = () => useSyncExternalStore(subscribe, () => clock.p
 export const setRestPreset = (preset: number) => update({ preset })
 export const startRest = (seconds: number) => update({ endsAt: Date.now() + seconds * 1000, paused: null })
 export const resetRest = () => update({ endsAt: null, paused: null })
+export const maxRestSeconds = 900
+export function extendRest() {
+  if (clock.paused !== null) {
+    update({ paused: Math.min(maxRestSeconds, clock.paused + 15) })
+  } else if (clock.endsAt !== null && clock.endsAt > Date.now()) {
+    update({ endsAt: Math.min(Date.now() + maxRestSeconds * 1000, clock.endsAt + 15000) })
+  }
+}
 export function pauseRest() {
   const left = clock.endsAt === null ? 0 : secondsLeft(clock.endsAt)
   if (left > 0) update({ endsAt: null, paused: left })

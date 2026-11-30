@@ -35,3 +35,18 @@ it('cuenta fechas únicas del mes y semanas de lunes a domingo; desempata por re
   expect(monthSummary('2026-09',today,attendance,marks)).toMatchObject({days:0,weeks:0,best:undefined})
   expect(moveMonth('2026-01',-1)).toBe('2025-12')
 })
+
+it('deriva marcas reales de barra sin mezclar máquina, lado, fechas futuras ni repeticiones de otra serie', async () => {
+  const {barbellHipMarks, dailyBarbellBest, goalComparison} = await import('./hip-goal')
+  const receipt: Attendance = {date:'2026-11-30', completedAt:'2026-11-30T12:00:00Z', title:'Fuerza', type:'strength',
+    exerciseNames:['Máquina','Sustituido','Hip thrust con barra'], performedSets:[
+      {exerciseIndex:0, hevyId:'1234ABCD', unit:'reps', sets:[{number:1,kg:200,amount:10}]},
+      {exerciseIndex:1, hevyId:'D57C2EC7', unit:'reps', perSide:true, sets:[{number:1,kg:250,amount:10}]},
+      {exerciseIndex:2, replaced:true, unit:'reps', sets:[{number:1,kg:42.5,amount:9},{number:2,kg:50,amount:3},{number:3,amount:19}]},
+    ]}
+  const marks=barbellHipMarks([receipt,{...receipt,date:'2026-12-01'}],receipt.date)
+  expect(marks.map(mark=>[mark.hipThrustKg,mark.hipThrustReps])).toEqual([[42.5,9],[50,3]])
+  expect(dailyBarbellBest(marks)).toEqual([marks[1]])
+  expect(goalComparison({kg:42,reps:9},marks).achieved).toBe(marks[0])
+  expect(goalComparison({kg:50,reps:9},marks).achieved).toBeUndefined()
+})

@@ -12,6 +12,7 @@ import './exercise-details.css'
 import './tools.css'
 import './layout-rhythm.css'
 import './fitness-brand.css'
+import './fitness-interactions.css'
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode><App /></React.StrictMode>,

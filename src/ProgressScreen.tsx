@@ -1,13 +1,14 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
-import { CalendarDays, ChevronRight, Dumbbell, Heart, Ruler, Scale } from 'lucide-react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { ChevronRight, Dumbbell, Heart, Ruler, Scale } from 'lucide-react'
 import { AccountGate, useAccount, useCloudValue } from './lib/account'
-import { attendanceFromValues, attendanceStats } from './lib/attendance'
+import { attendanceFromValues } from './lib/attendance'
 import { hipThrustProgress, movingAverage } from './lib/calculations'
-import { addDays, isoDate, mondayOf, parseDate, shortDate, validDate } from './lib/dates'
+import { isoDate, parseDate, shortDate, validDate } from './lib/dates'
 import { emptyProgress, progressDraft, progressEntry } from './lib/progress-entry'
-import { hipMarksThrough } from './lib/hip-goal'
+import { barbellHipMarks, dailyBarbellBest, hipMarksThrough } from './lib/hip-goal'
+import { TrainingInsights } from './TrainingInsights'
 import { HipGoalPanel, MonthlyReport } from './ProgressMilestones'
-import type { ProgressDraft, ProgressLog } from './types'
+import type { Exercise, ProgressDraft, ProgressLog } from './types'
 
 const ProgressChart = lazy(() => import('./ProgressChart'))
 const chartLoading = <p role="status">Cargando gráfica…</p>
@@ -31,51 +32,24 @@ function sameDraft(a:ProgressDraft,b:ProgressDraft) {
 }
 function Metric({label,value,sub}:{label:string;value:string;sub:string}){return <article className="metric"><p>{label}</p><strong>{value}</strong><small>{sub}</small></article>}
 
-export function AttendanceSummary({compact=false,onTraining}:{compact?:boolean;onTraining?:()=>void}){
-  const account=useAccount(),entries=attendanceFromValues(account.confirmedValues),today=isoDate()
-  const stats=attendanceStats(entries,today),trainedDates=new Set(entries.map(entry=>entry.date))
-  if(!account.session)return null
-  if(account.loading)return <section className="card attendance-summary" role="status">Recuperando tus días entrenados…</section>
-  return <section className={`card attendance-summary ${compact?'attendance-summary--compact':''}`} aria-label="Resumen de días entrenados">
-    <div className="attendance-heading">
-      <div>
-        <h2>{compact?'Tu asistencia':'Días entrenados'}</h2>
-        <p className="week-count"><strong>{stats.week}</strong> {stats.week===1?'día esta semana':'días esta semana'}</p>
-      </div>
-      {onTraining&&<button className="text-button" aria-label="Ver calendario de entrenamientos" onClick={()=>onTraining()}><CalendarDays size={17} aria-hidden="true"/>Calendario</button>}
-    </div>
-    <ol className="progress-week" aria-label="Asistencia de la semana">
-      {['L','M','X','J','V','S','D'].map((letter,index)=>{
-        const date=addDays(mondayOf(today),index),trained=date<=today&&trainedDates.has(date)
-        const status=trained?'entrenado':date>today?'próximo':'sin registro'
-        return <li key={date} data-trained={trained||undefined} aria-current={date===today?'date':undefined}
-          aria-label={`${shortDate(date)}, ${status}`}><small aria-hidden="true">{letter}</small>
-          <b aria-hidden="true">{parseDate(date).getDate()}</b><span aria-hidden="true">{trained?'✓':date<=today?'—':' '}</span></li>
-      })}
-    </ol>
-    {!compact&&<details className="attendance-history">
-      <summary>Últimas 8 semanas</summary>
-      <p>{stats.month} {stats.month===1?'día':'días'} este mes · {stats.total} en total.</p>
-      <ol className="frequency-chart" aria-label="Días entrenados por semana">{stats.weeks.map((week,index)=><li key={week.start} aria-label={`Semana del ${shortDate(week.start)}: ${week.count} días${index===7?', en curso':''}`}>
-        <strong>{week.count}</strong><div className="frequency-track"><span style={{height:`${week.count/7*100}%`}}/></div>
-        <small>{new Intl.DateTimeFormat('es-ES',{day:'numeric',month:'numeric'}).format(parseDate(week.start))}</small>{index===7&&<small>Ahora</small>}
-      </li>)}</ol>
-      <p className="small-note">Últimos 28 días: <b>{stats.last28}</b> días entrenados · 28 días anteriores: <b>{stats.previous28}</b>.</p>
-    </details>}
-  </section>
+type ProgressProps={hide:boolean;notify:Notify;onTraining:(date?:string)=>void;initialCapture?:'strength';initialExercise?:Exercise}
+
+export function ProgressScreen({hide,notify,onTraining,initialCapture,initialExercise}:ProgressProps){
+  return <AccountGate><ProgressDashboard hide={hide} notify={notify} onTraining={onTraining} initialCapture={initialCapture} initialExercise={initialExercise}/></AccountGate>
 }
 
-type ProgressProps={hide:boolean;notify:Notify;onTraining:(date?:string)=>void;initialCapture?:'strength'}
-
-export function ProgressScreen({hide,notify,onTraining,initialCapture}:ProgressProps){
-  return <AccountGate><ProgressDashboard hide={hide} notify={notify} onTraining={onTraining} initialCapture={initialCapture}/></AccountGate>
-}
-
-function ProgressDashboard({hide,notify,onTraining,initialCapture}:ProgressProps){
+function ProgressDashboard({hide,notify,onTraining,initialCapture,initialExercise}:ProgressProps){
   const account=useAccount()
+  const attendance=useMemo(()=>attendanceFromValues(account.confirmedValues),[account.confirmedValues])
   const logs=Object.entries(account.values).filter(([key])=>key.startsWith('progress:')).map(([,value])=>value as ProgressLog)
   const confirmedLogs=Object.entries(account.confirmedValues).filter(([key])=>key.startsWith('progress:')).map(([,value])=>value as ProgressLog)
-  const confirmedMarks=hipMarksThrough(confirmedLogs,isoDate())
+  const today=isoDate()
+  const manualMarks=hipMarksThrough(confirmedLogs,today)
+  const barbellMarks=useMemo(()=>barbellHipMarks(attendance,today),[attendance,today])
+  const [hipSource,setHipSource]=useState<'manual'|'barbell'>()
+  const showBarbell=barbellMarks.length>0&&(hipSource!=='manual'||!manualMarks.length)
+  const confirmedMarks=showBarbell?barbellMarks:manualMarks
+  const hipSourceLabel=showBarbell?'Series con barra':'Marcas manuales'
   const [form,setForm]=useCloudValue<ProgressDraft>('progressDraft',emptyProgress)
   const [goal,setGoal]=useCloudValue('personalGoal','')
   const [capture,setCapture]=useState<Capture|null>(hide?null:'weight'),[open,setOpen]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState('')
@@ -86,7 +60,7 @@ function ProgressDashboard({hide,notify,onTraining,initialCapture}:ProgressProps
   const existing=logs.find(log=>log.id===form.id)
   const pendingDraft=existing?!sameDraft(form,progressDraft(existing)):Boolean(hasDraft(form))
   const weights=movingAverage(confirmedLogs),lastWeight=weights[weights.length-1],firstWeight=weights[0]
-  const {history:strength,best,first,latest,gain}=hipThrustProgress(confirmedMarks)
+  const {history:strength,best,first,latest,gain}=hipThrustProgress(showBarbell?dailyBarbellBest(barbellMarks):manualMarks)
   const [strengthExpanded,setStrengthExpanded]=useState(false)
   const [weightExpanded,setWeightExpanded]=useState(false)
   const latestOnDate=(date:string)=>[...logs].reverse().find(log=>log.date===date)
@@ -137,7 +111,7 @@ function ProgressDashboard({hide,notify,onTraining,initialCapture}:ProgressProps
   const setField=(key:keyof ProgressDraft,value:string)=>setForm(previous=>({...previous,[key]:value}))
   const weightDelta=lastWeight&&firstWeight?lastWeight.weight!-firstWeight.weight!:undefined
   return <>
-    <AttendanceSummary onTraining={onTraining}/>
+    <TrainingInsights key={initialExercise?.id ?? 'overview'} initialExercise={initialExercise} receipts={attendance} today={isoDate()} complete={account.complete} onTraining={onTraining}/>
     {!open&&<section ref={captureMenu} className="card progress-capture" aria-labelledby="progress-capture-heading"><h2 id="progress-capture-heading">¿Qué quieres registrar?</h2>
       <div className="capture-options">{captures.map(([id,label])=>{
         const Icon=captureIcons[id]
@@ -163,30 +137,35 @@ function ProgressDashboard({hide,notify,onTraining,initialCapture}:ProgressProps
     </section>}
     <section className="card hip-thrust-card strength-snapshot" aria-labelledby="strength-heading">
       <h2 id="strength-heading">Hip thrust</h2>
-      {best&&first&&latest?<>
+      {account.complete&&barbellMarks.length>0&&manualMarks.length>0&&<div className="insight-metrics hip-sources" role="group" aria-label="Origen de las marcas de hip thrust">
+        <button type="button" aria-pressed={showBarbell} onClick={()=>setHipSource('barbell')}>Series con barra</button>
+        <button type="button" aria-pressed={!showBarbell} onClick={()=>setHipSource('manual')}>Marcas manuales</button>
+      </div>}
+      {!account.complete?<p className="progress-empty">Conéctate para cargar tus marcas de hip thrust.</p>:best&&first&&latest?<>
         <p className="record-label">Tu carga máxima</p>
         <p className="strength-latest"><strong>{fmt(best.hipThrustKg!)} <small>kg</small></strong>
           {best.hipThrustReps!==undefined&&<span>× {best.hipThrustReps} reps</span>}
         </p>
         <time dateTime={best.date}>{markDate(best.date)}</time>
+        <p className="small-note">{showBarbell?'Series de hip thrust con barra registradas en Entrenos.':'Marcas añadidas desde el registro de Progreso.'}</p>
         {gain>0&&<p className="record-gain">+{fmt(gain)} kg desde tu primera marca</p>}
         {strength.length>1?<details onToggle={event=>setStrengthExpanded(event.currentTarget.open)}>
           <summary>Ver evolución del hip thrust</summary>
           <div className="strength-metrics">{([['Primera marca',first],['Última marca',latest]] as const).map(([label,log])=><Metric key={label} label={label} value={`${fmt(log.hipThrustKg!)} kg`} sub={`${markDate(log.date)}${log.hipThrustReps===undefined?'':' · '+log.hipThrustReps+' reps'}`}/>)}</div>
-          {strengthExpanded&&<Suspense fallback={chartLoading}><ProgressChart kind="strength" points={strength.map(log=>({fecha:shortDate(log.date),carga:log.hipThrustKg}))}/></Suspense>}
+          {strengthExpanded&&<Suspense fallback={chartLoading}><ProgressChart kind="strength" points={strength.map(log=>({id:log.id,date:log.date,value:log.hipThrustKg}))}/></Suspense>}
           <p className="small-note">Compara marcas de la misma variante, recorrido y repeticiones.</p>
         </details>:<p className="small-note">Con tu próxima marca podrás comparar las dos sesiones.</p>}
-      </>:<p className="progress-empty">Anota tu primera serie en «Hip thrust» para ver aquí tu carga máxima y su evolución.</p>}
-      <HipGoalPanel key={account.session?.user.id} marks={confirmedMarks}/>
+      </>:<p className="progress-empty">Anota la carga de una serie de hip thrust con barra en Entrenos o añade una marca desde Progreso.</p>}
+      <HipGoalPanel key={account.session?.user.id} marks={confirmedMarks} source={hipSourceLabel}/>
     </section>
-    <MonthlyReport attendance={attendanceFromValues(account.confirmedValues)} marks={confirmedMarks} complete={account.complete} onDate={onTraining}/>
+    <MonthlyReport hipSource={hipSourceLabel} attendance={attendance} marks={confirmedMarks} complete={account.complete} onDate={onTraining}/>
     <section className="card progress-overview"><h2>Peso corporal</h2>
       {hide?<p className="progress-empty">Has ocultado el peso y las medidas en Ajustes.</p>:lastWeight&&firstWeight?<>
         <div className="progress-key-metrics">
           <Metric label="Último peso" value={`${fmt(lastWeight.weight!)} kg`} sub={markDate(lastWeight.date)}/>
           {weights.length>1&&<Metric label="Cambio de peso" value={`${weightDelta!>0?'+':''}${fmt(weightDelta!)} kg`} sub={`Desde ${shortDate(firstWeight.date)}`}/>}
         </div>
-        {weights.length>1?<details className="progress-weight" onToggle={event=>setWeightExpanded(event.currentTarget.open)}><summary>Ver tendencia de peso</summary>{weightExpanded&&<Suspense fallback={chartLoading}><ProgressChart kind="weight" points={weights.map(log=>({fecha:shortDate(log.date),peso:log.weight,media:+log.average.toFixed(2)}))}/></Suspense>}<p className="small-note">Peso registrado y media de los últimos 3 registros con peso.</p></details>:<p className="small-note">La tendencia aparece al registrar un segundo peso.</p>}
+        {weights.length>1?<details className="progress-weight" onToggle={event=>setWeightExpanded(event.currentTarget.open)}><summary>Ver tendencia de peso</summary>{weightExpanded&&<Suspense fallback={chartLoading}><ProgressChart kind="weight" points={weights.map(log=>({id:log.id,date:log.date,value:log.weight,average:log.average}))}/></Suspense>}<p className="small-note">Peso registrado y media de los últimos 3 registros con peso.</p></details>:<p className="small-note">La tendencia aparece al registrar un segundo peso.</p>}
       </>:<p className="progress-empty">Cuando anotes tu peso, aquí verás cómo cambia con el tiempo.</p>}
     </section>
     <section className="card progress-history"><div className="section-head"><h2>Historial de progreso</h2><span className="status">{confirmedLogs.length}</span></div>{confirmedLogs.length===0&&<p className="empty">Tus registros aparecerán aquí por fecha. Podrás editarlos o eliminarlos.</p>}{[...confirmedLogs].sort((a,b)=>b.date.localeCompare(a.date)).map(log=><article className="history-entry" key={log.id}><div><strong>{new Intl.DateTimeFormat('es-ES',{day:'numeric',month:'long',year:'numeric'}).format(parseDate(log.date))}</strong>{!hide&&(log.weight!==undefined||log.waist!==undefined||log.hip!==undefined)&&<p>{[log.weight===undefined?'':`Peso ${fmt(log.weight)} kg`,log.waist===undefined?'':`Cintura ${fmt(log.waist)} cm`,log.hip===undefined?'':`Cadera ${fmt(log.hip)} cm`].filter(Boolean).join(' · ')}</p>}{log.hipThrustKg!==undefined&&<p>Hip thrust: <b>{fmt(log.hipThrustKg)} kg{log.hipThrustReps?` × ${log.hipThrustReps}`:''}</b></p>}{(log.energy!==undefined||log.sleep!==undefined)&&<p>{[log.energy===undefined?'':`Energía del día: ${energyLabels[log.energy-1]??log.energy} (${log.energy}/5)`,log.sleep===undefined?'':`Sueño: ${fmt(log.sleep)} h`].filter(Boolean).join(' · ')}</p>}{hide&&(log.weight!==undefined||log.waist!==undefined||log.hip!==undefined)&&<p className="small-note">Peso y medidas ocultos</p>}{log.notes&&<p className="entry-notes">{log.notes}</p>}</div><div className="button-row"><button className="secondary" disabled={busy} onClick={event=>edit(log,event.currentTarget)}>Editar</button><button className="text-button" disabled={busy} onClick={async()=>{if(!confirm(`¿Eliminar el registro del ${shortDate(log.date)}? Se recalcularán sus gráficas y podrás deshacerlo.`))return;setBusy(true);try{await account.remove(`progress:${log.id}`);setDeleted(log);if(form.id===log.id){setForm(emptyProgress());setOpen(false)}notify('Registro eliminado. Puedes deshacerlo.')}catch{notify('No se pudo eliminar. Comprueba la conexión y reintenta.')}finally{setBusy(false)}}}>Eliminar</button></div></article>)}{deleted&&<div className="undo-strip"><span>Registro eliminado · {shortDate(deleted.date)}{logs.some(log=>log.date===deleted.date)&&' · Ya hay otro registro de esta fecha; revísalo antes de recuperar este.'}</span><button className="secondary" disabled={busy||logs.some(log=>log.date===deleted.date)} onClick={async()=>{setBusy(true);try{account.set(`progress:${deleted.id}`,deleted);await account.flush();setDeleted(null);notify('Registro recuperado.')}catch{notify('No se pudo recuperar. Reintenta con conexión.')}finally{setBusy(false)}}}>Deshacer</button></div>}</section>

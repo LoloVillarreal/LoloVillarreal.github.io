@@ -12,7 +12,7 @@ const labelSeries = (mark: HipMark) => kg(mark.hipThrustKg) +
 const sameGoal = (value: unknown, goal?: HipGoal) => value === undefined ? goal === undefined :
   hipGoalValid(value) && value.kg === goal?.kg && value.reps === goal.reps
 
-export function HipGoalPanel({ marks }: { marks: HipMark[] }) {
+export function HipGoalPanel({ marks, source }: { marks: HipMark[]; source?: string }) {
   const account = useAccount()
   const stored = account.confirmedValues.hipGoal
   const goal = hipGoalValid(stored) ? stored : undefined
@@ -77,6 +77,7 @@ export function HipGoalPanel({ marks }: { marks: HipMark[] }) {
     </div>
     {!account.complete ? <p className="small-note">Carga tu cuenta para consultar la meta.</p> : goal && comparison ? <>
       <p className="hip-goal-value">{kg(goal.kg)} × {goal.reps} reps</p>
+      {source && <p className="small-note">Comparando {source.toLocaleLowerCase('es')}.</p>}
       {comparison.achieved ? <p className="goal-achieved">Alcanzada el {shortDate(comparison.achieved.date)} · {labelSeries(comparison.achieved)}</p> :
         comparison.bestReps > 0 ? <p>Tu mejor serie con al menos {kg(goal.kg)} es de {comparison.bestReps} {comparison.bestReps === 1 ? 'repetición' : 'repeticiones'}.</p> :
         comparison.reachedLoad ? <p>Ya registraste esa carga o más. Anota las repeticiones de la serie para compararla.</p> :
@@ -100,8 +101,8 @@ export function HipGoalPanel({ marks }: { marks: HipMark[] }) {
   </section>
 }
 
-export function MonthlyReport({ attendance, marks, complete, onDate }: {
-  attendance: Attendance[]; marks: HipMark[]; complete: boolean; onDate: (date:string) => void
+export function MonthlyReport({ attendance, marks, complete, onDate, hipSource }: {
+  attendance: Attendance[]; marks: HipMark[]; complete: boolean; onDate: (date:string) => void; hipSource?: string
 }) {
   const today = isoDate(), current = today.slice(0, 7)
   const [selected, setSelected] = useState<string | null>(null)
@@ -117,7 +118,7 @@ export function MonthlyReport({ attendance, marks, complete, onDate }: {
     </div>
     {complete ? <>
       <dl className="month-activity"><div><dt>Días entrenados</dt><dd>{days}</dd></div><div><dt>Semanas con entreno</dt><dd>{weeks}</dd></div></dl>
-      <div className="month-lift"><span>Mejor carga de hip thrust</span>
+      <div className="month-lift"><span>Mejor carga de hip thrust{hipSource && ` · ${hipSource.toLocaleLowerCase('es')}`}</span>
         {best ? <><button type="button" className="text-button" aria-label={'Ver el día de la marca del ' + shortDate(best.date) + ' en Entrenos'} onClick={()=>onDate(best.date)}>
           <strong>{labelSeries(best)}</strong><small>{shortDate(best.date)}</small><ChevronRight size={17} aria-hidden="true"/>
         </button>{!bestHasAttendance && <p className="small-note">Ese día tiene una marca de fuerza y sigue sin asistencia registrada.</p>}</> : <p className="small-note">Sin marca registrada este mes.</p>}

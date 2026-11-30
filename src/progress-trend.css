@@ -1,0 +1,28 @@
+.progress-trend { margin:.75rem 0 0; color:var(--text); min-width:0; }
+.progress-trend figcaption, .trend-date-range {
+  display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.3rem .6rem;
+}
+.progress-trend figcaption { margin-bottom:.55rem; font-size:.87rem; font-weight:650; }
+.progress-trend figcaption span { display:inline-flex; align-items:center; gap:.35rem; color:var(--muted); font-size:.75rem; }
+.progress-trend figcaption i { display:inline-block; width:15px; border-top:2px dashed var(--coral); }
+.trend-chart-area { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:.5rem; }
+.trend-scale { display:flex; flex-direction:column; justify-content:space-between; padding-block:2px; text-align:right; }
+.trend-scale,.trend-date-range { font-size:.72rem; color:var(--muted); font-variant-numeric:tabular-nums; }
+.trend-chart-area svg { width:100%; height:120px; overflow:visible; cursor:crosshair; }
+.trend-chart-area svg * { vector-effect:non-scaling-stroke; }
+.trend-gridline { stroke:var(--line); stroke-width:1; }
+.trend-values,.trend-mean { fill:none; stroke:var(--olive); stroke-width:2.5; stroke-linejoin:round; stroke-linecap:round; }
+.trend-mean { stroke:var(--coral); stroke-dasharray:6 4; stroke-width:2; }
+.trend-marker { fill:var(--surface); stroke:var(--olive); stroke-width:2.5; }
+.trend-marker-line { stroke:var(--muted); stroke-dasharray:2 4; stroke-width:1; }
+.trend-date-range { padding-inline-start:3rem; margin:.25rem 0 .45rem; }
+.trend-point-selector { display:grid; grid-template-columns:44px minmax(0,1fr) 44px; align-items:center; gap:.4rem; border-top:1px solid var(--line); padding-top:.35rem; }
+.trend-point-selector button { display:grid; place-items:center; width:44px; min-height:44px; border:0; border-radius:12px; color:var(--text); background:var(--surface2); }
+.trend-point-selector button:disabled { opacity:.4; }
+.trend-point-selector > div { display:flex; flex-wrap:wrap; justify-content:center; align-items:baseline; gap:.1rem .4rem; font-variant-numeric:tabular-nums; }
+.trend-point-selector time,.trend-point-selector small { color:var(--muted); font-size:.76rem; }
+.trend-point-selector small { text-align:center; flex-basis:100%; }
+@media(forced-colors:active) {
+  .trend-values,.trend-marker { stroke:Highlight; }
+  .trend-mean,.trend-marker-line,.trend-gridline { stroke:CanvasText; }
+}

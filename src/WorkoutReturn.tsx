@@ -3,7 +3,7 @@ import { useId } from 'react'
 import { attendanceEntryValid } from './lib/attendance'
 import { shortDate } from './lib/dates'
 import { exerciseById, exerciseImage } from './lib/exercise-library'
-import { formatSessionDuration, useElapsedSeconds, type GuidePosition } from './lib/guide-position'
+import { currentExerciseIndex, formatSessionDuration, useElapsedSeconds, type GuidePosition } from './lib/guide-position'
 import { trainingEntryValid } from './lib/training-plan'
 import './workout-return.css'
 
@@ -14,7 +14,7 @@ export function pendingWorkout(reader: GuidePosition | null, values: Record<stri
   if (!trainingEntryValid('training:' + date, saved) || saved.type === 'recovery') return null
   if (attendanceEntryValid('attendance:' + date, confirmed['attendance:' + date])) return null
 
-  const index = Math.max(0, Math.min(reader.index, saved.exercises.length - 1))
+  const index = currentExerciseIndex(reader,saved.exercises)
   const exercise = exerciseById.get(saved.exercises[index]?.exerciseId)
   if (saved.type === 'strength' && !exercise) return null
   const step = exercise ? `Ejercicio ${index + 1} de ${saved.exercises.length}` : `Cardio · ${saved.cardio.minutes} min previstos`

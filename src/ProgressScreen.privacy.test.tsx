@@ -4,11 +4,10 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ProgressScreen } from './ProgressScreen'
 import { addDays, isoDate } from './lib/dates'
-import type { ProgressLog } from './types'
 
 const save = vi.hoisted(() => vi.fn())
-let values: Record<string, ProgressLog> = {}
-let confirmed: Record<string, ProgressLog> | undefined
+let values: Record<string, unknown> = {}
+let confirmed: Record<string, unknown> | undefined
 vi.mock('./lib/account', () => ({
   AccountGate: ({ children }: { children: ReactNode }) => children,
   useCloudValue: <T,>(_key: string, initial: T | (() => T)) => useState(initial),
@@ -25,7 +24,7 @@ beforeEach(() => {
   values = { 'progress:test': { id: 'test', date: isoDate(), notes: '', weight: 58, waist: 70, hip: 90 } }
   vi.stubGlobal('requestAnimationFrame', vi.fn())
 })
-afterEach(() => { cleanup(); save.mockClear(); vi.unstubAllGlobals() })
+afterEach(() => { cleanup(); save.mockClear(); vi.unstubAllGlobals(); vi.useRealTimers() })
 
 it('el récord solo usa las cargas que la cuenta ha confirmado',()=>{
   const date=isoDate()
@@ -102,5 +101,26 @@ it('solo ofrece reanudar cuando hay un cambio pendiente y lo conserva al cerrar'
   fireEvent.click(screen.getByRole('button', {name:'Cerrar'}))
   fireEvent.click(screen.getByRole('button', {name:/Continuar edición/}))
   expect((screen.getByLabelText('Peso corporal (kg)') as HTMLInputElement).value).toBe('59,2')
+  expect(save).not.toHaveBeenCalled()
+})
+
+it('actualiza récord, meta y mes desde la sesión y permite consultar las marcas manuales por separado', () => {
+  vi.useFakeTimers({toFake:['Date']})
+  vi.setSystemTime(new Date('2026-11-30T12:00:00'))
+  const today=isoDate(), date=today
+  const entry={date, title:'Rutina de prueba', type:'strength', completedAt:date+'T12:00:00Z',
+    exerciseNames:['Hip thrust con barra'], performedSets:[{exerciseIndex:0,hevyId:'D57C2EC7',unit:'reps',sets:[{number:1,kg:42.5,amount:9},{number:2,kg:50,amount:3}]}]}
+  confirmed={['attendance:'+date]:entry,'progress:manual':{id:'manual',date:today,hipThrustKg:65,notes:''},hipGoal:{kg:42.5,reps:9}}
+  values={...confirmed}
+  render(<ProgressScreen hide notify={vi.fn()} onTraining={vi.fn()}/>)
+  const strength=within(screen.getByRole('region',{name:'Hip thrust'}))
+  const month=within(screen.getByRole('region',{name:'Tu mes en tres datos'}))
+  expect(strength.getByText('Tu carga máxima').nextElementSibling?.textContent).toContain('50 kg')
+  expect(strength.getByText(/Alcanzada el/).textContent).toContain('42,5 kg × 9')
+  expect(month.getByText('50 kg × 3')).toBeTruthy()
+  fireEvent.click(strength.getByRole('button',{name:'Marcas manuales'}))
+  expect(strength.getByText('Tu carga máxima').nextElementSibling?.textContent).toContain('65 kg')
+  expect(strength.queryByText(/Alcanzada el/)).toBeNull()
+  expect(month.getByText('65 kg')).toBeTruthy()
   expect(save).not.toHaveBeenCalled()
 })

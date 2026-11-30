@@ -149,6 +149,8 @@ it('cancelar permite seguir y descartar sólo el marcador y el reloj del entrena
   render(<Guide/>)
   fireEvent.click(screen.getByRole('button',{name:'Empezar entrenamiento'}))
   fireEvent.click(screen.getByRole('button',{name:'Siguiente ejercicio '+workoutDays[0].exercises[1].name}))
+  expect(screen.queryByRole('button',{name:'Cancelar entrenamiento'})).toBeNull()
+  fireEvent.click(screen.getByRole('button',{name:'Más opciones del entrenamiento'}))
   fireEvent.click(screen.getByRole('button',{name:'Cancelar entrenamiento'}))
   const stay=screen.getByRole('button',{name:'Seguir entrenando'})
   expect(document.activeElement).toBe(stay)

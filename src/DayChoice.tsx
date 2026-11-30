@@ -1,13 +1,14 @@
-import { useEffect, useId, useRef, useState } from 'react'
-import { Activity, ArrowLeft, Check, ChevronRight, Dumbbell, Leaf, ListPlus, Play } from 'lucide-react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { Activity, ArrowLeft, Check, ChevronRight, Dumbbell, History, Leaf, ListPlus, Play } from 'lucide-react'
 import { workoutDays } from './data/training'
 import { useAccount } from './lib/account'
-import { isoDate, parseDate } from './lib/dates'
+import { isoDate, parseDate, shortDate } from './lib/dates'
 import { planFromRoutine, trainingEntryValid, type TrainingPlan } from './lib/training-plan'
 import { samePlan } from './lib/today-replacement'
 import ExercisePhoto from './ExercisePhoto'
 import { cardioLabel } from './lib/cardio-options'
-import { exerciseImage } from './lib/exercise-library'
+import { copyStrengthRoutine, recentStrengthRoutines } from './lib/recent-routines'
+import { exerciseById, exerciseImage } from './lib/exercise-library'
 import { CardioPicker } from './CardioPicker'
 import { TrainingPlanner } from './TrainingPlanner'
 import { twentyMinuteRoutine } from './lib/short-strength'
@@ -54,6 +55,11 @@ export function DayChoice({date,initialKind,onBegin,onSaved,onCancel,previousPla
   const [activity,setActivity]=useState(''),[minutes,setMinutes]=useState('')
   const [preview,setPreview]=useState(false)
   const [custom,setCustom]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('')
+  const [recent,setRecent]=useState<{date:string;plan:TrainingPlan}|null>(null)
+  const [recentsOpen,setRecentsOpen]=useState(false)
+  const today=isoDate()
+  const recents=useMemo(()=>kind==='strength'&&account.complete
+    ?recentStrengthRoutines(account.confirmedValues,date,today):[],[kind,account.complete,account.confirmedValues,date,today])
   const previous=useRef(previousPlan)
   const heading=useRef<HTMLHeadingElement>(null)
   const customButton=useRef<HTMLButtonElement>(null)
@@ -96,7 +102,7 @@ export function DayChoice({date,initialKind,onBegin,onSaved,onCancel,previousPla
   const ready=kind==='recovery'||(kind==='strength'&&!!strength)||(kind==='cardio'&&!!activity&&Number.isInteger(duration)&&duration>=1&&duration<=180)
   function choose(next:TrainingPlan['type']) {
     onBegin()
-    setPreview(false);setKind(next);setRoutineDay(undefined);setShort(false);setActivity('');setMinutes('');setError('')
+    setRecentsOpen(false);setRecent(null);setPreview(false);setKind(next);setRoutineDay(undefined);setShort(false);setActivity('');setMinutes('');setError('')
     requestAnimationFrame(()=>heading.current?.focus({preventScroll:true}))
   }
   async function save(start=false) {
@@ -128,10 +134,15 @@ export function DayChoice({date,initialKind,onBegin,onSaved,onCancel,previousPla
       if(alive.current)setBusy(false)
     }
   }
-  if(custom)return <TrainingPlanner date={date} newRoutine={{previous:previous.current,allowStart:!returnToRecord,short}} initial={{...planFromRoutine(workoutDays[0]),title:'Mi rutina',exercises:[]}}
+  if(custom)return <TrainingPlanner date={date} newRoutine={{previous:previous.current,allowStart:!returnToRecord,short:recent?false:short,fromRecent:!!recent}}
+    initial={recent?.plan??{...planFromRoutine(workoutDays[0]),title:'Mi rutina',exercises:[]}}
     onDirtyChange={setCustomDirty} onCancel={()=>{
-      setCustom(false)
-      requestAnimationFrame(()=>customButton.current?.focus())
+      setCustom(false);setRecent(null)
+      requestAnimationFrame(()=>{
+        const trigger=recent?document.getElementById('recent-routine-'+recent.date):null
+        const target=trigger??customButton.current
+        target?.focus({preventScroll:true})
+      })
     }} onSaved={onSaved}/>
   return <section className={'card day-choice'+(!kind?' day-choice-index':'')}>
     <p className="day-date">{new Intl.DateTimeFormat('es-ES',{weekday:'long',day:'numeric',month:'long'}).format(parseDate(date))}</p>
@@ -145,6 +156,20 @@ export function DayChoice({date,initialKind,onBegin,onSaved,onCancel,previousPla
       <button type="button" ref={customButton} className="primary strength-choice-create" disabled={busy||written.current} onClick={()=>setCustom(true)}>
         <ListPlus size={22} aria-hidden="true"/><span>Elegir mis ejercicios</span><ChevronRight size={18} aria-hidden="true"/>
       </button>
+      {recents.length>0&&<div className="recent-routines">
+        <button type="button" className="recent-routines-toggle" aria-expanded={recentsOpen} aria-controls="recent-routines-list"
+          disabled={busy||written.current} onClick={()=>setRecentsOpen(open=>!open)}>
+          <History size={17} aria-hidden="true"/>Mis rutinas recientes<ChevronRight size={16} aria-hidden="true"/>
+        </button>
+        <ul id="recent-routines-list" hidden={!recentsOpen}>{recents.map(({date:sourceDate,plan})=><li key={sourceDate}>
+          <button type="button" id={'recent-routine-'+sourceDate} disabled={busy||written.current}
+            onClick={()=>{setRecent({date:sourceDate,plan:copyStrengthRoutine(plan)});setCustom(true)}}>
+            <span><strong>{plan.title}</strong><small>{shortDate(sourceDate)} · {plan.exercises.length} {plan.exercises.length===1?'ejercicio':'ejercicios'}</small>
+              <small>{plan.exercises.slice(0,2).map(item=>exerciseById.get(item.exerciseId)?.name).join(' · ')}{plan.exercises.length>2?'…':''}</small></span>
+            <ChevronRight size={16} aria-hidden="true"/>
+          </button>
+        </li>)}</ul>
+      </div>}
       <h3>Rutinas del plan</h3>
       <RoutineDuration short={short} onChange={setShort} disabled={busy||written.current}/>
       {choices.map((day,index)=><button key={day.day} disabled={busy||written.current}

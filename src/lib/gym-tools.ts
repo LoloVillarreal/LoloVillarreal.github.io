@@ -40,3 +40,11 @@ function availablePlates(total:number,bar:number,pairs:Record<number,number>) {
  for(let node=best[reached];node?.previous;node=node.previous)counts[node.weight]=(counts[node.weight]??0)+node.taken
  return {plates:plateWeights.filter(weight=>counts[weight]).map(weight=>({weight,count:counts[weight]})),remainder:Math.max(0,(total-bar-reached*2.5)/2)}
 }
+
+export type BarSetup = {
+  barId: string
+  barWeights: Record<string,string>
+  counts: Record<number,number>
+  target: string
+}
+export const initialBarSetup = (): BarSetup => ({barId:'olympic-20',barWeights:{},counts:{},target:''})

@@ -3,17 +3,11 @@ import { flushSync } from 'react-dom'
 import { Check, ChevronDown, Minus, Plus, SlidersHorizontal, X } from 'lucide-react'
 import BarbellDrawing from './BarbellDrawing'
 import { barbells } from './data/barbells'
-import { platesPerSide, plateWeights } from './lib/gym-tools'
+import { platesPerSide, plateWeights, type BarSetup } from './lib/gym-tools'
 import { InventoryPanel, type GymSettings } from './GymInventory'
 import './barbell-calculator.css'
 
-type Setup = {
-  barId: string
-  barWeights: Record<string,string>
-  counts: Record<number,number>
-  target: string
-}
-export const initialBarSetup = (): Setup => ({barId:'olympic-20',barWeights:{},counts:{},target:''})
+export { initialBarSetup } from './lib/gym-tools'
 
 const colors: Record<number,string> = {
   25:'#ec7163',20:'#779fe0',15:'#f1c45d',10:'#72ba94',5:'#d7dedd',2.5:'#c89fc7',1.25:'#94bdc9',
@@ -26,7 +20,7 @@ function readKg(text:string,maximumDecimals=2) {
 }
 
 export default function BarbellCalculator({setup,setSetup,showPlatesByTarget=false,gym}:{
-  setup:Setup;setSetup:Dispatch<SetStateAction<Setup>>;showPlatesByTarget?:boolean;gym?:GymSettings
+  setup:BarSetup;setSetup:Dispatch<SetStateAction<BarSetup>>;showPlatesByTarget?:boolean;gym?:GymSettings
 }) {
   const bar=barbells.find(item=>item.id===setup.barId) ?? barbells[0]
   const weightText=setup.barWeights[bar.id] ?? (bar.kg===null?'':number.format(bar.kg))

@@ -53,3 +53,29 @@
   .live-session-time > .secondary { padding-inline: 10px; }
   .live-session-time > div > span svg { display: none; }
 }
+.live-session-panel--compact {
+  padding:0 clamp(10px,3vw,16px) 7px;
+  border-radius:16px;
+}
+.live-compact-head { min-width:0; }
+.live-compact-head .live-session-state { font-size:.78rem; }
+.live-compact-head .live-session-state > span { width:7px; height:7px; }
+.live-compact-head .live-minimize { min-height:44px; padding:0; color:var(--hero-kicker); font-size:.76rem; }
+.live-controls-line { display:flex; flex-wrap:wrap; align-items:center; gap:4px; }
+.live-compact-clock { flex:1 0 auto; padding-inline-end:4px; }
+.live-compact-clock strong {
+  display:block; font-size:clamp(1.3rem,5.6vw,1.8rem); line-height:1; letter-spacing:-.04em;
+  font-variant-numeric:tabular-nums;
+}
+.live-controls-line .secondary,.live-controls-line .live-options {
+  display:inline-flex; gap:5px; align-items:center; justify-content:center;
+  min-height:44px; min-width:44px; padding:4px 8px; border:1px solid var(--hero-line);
+  border-radius:12px; box-shadow:none; background:transparent; color:inherit; font-size:.8rem;
+}
+.live-controls-line .live-options { background:none; border-color:transparent; padding:0; }
+.live-extra { margin-top:5px; border-top:1px solid var(--hero-line); }
+.live-extra[hidden] { display:none; }
+.live-extra button { padding-inline:0; }
+@media(max-width:450px){
+  .live-controls-line .live-pause span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+}

@@ -4,17 +4,17 @@ Guía de entrenamiento y alimentación con calculadoras y progreso privado entre
 
 Sitio: https://lolovillarreal.github.io/
 
-[Cómo usar el plan: elegir un entrenamiento, consultar ejercicios y guardar marcas](docs/RECORRIDOS-FITNESS.md)
+[Guía de uso del plan](docs/RECORRIDOS-FITNESS.md) · [Auditoría, decisiones de diseño y próximas mejoras](docs/AUDITORIA-Y-PLAN.md)
 
 ## Experiencia
 
 - Guía de 12 semanas con un objetivo y una fase claros.
 - Entrenamientos con imágenes del catálogo estándar de Hevy, series, repeticiones, descanso, técnica y alternativas; miércoles exclusivamente de cardio y viernes complementario opcional.
-- Entrenos y nutrición son guías de consulta: no hay casillas para registrar series ni comidas.
+- Durante un entrenamiento de fuerza puedes editar los ejercicios, anotar tus series y consultar tu evolución. La guía de alimentación se consulta desde Herramientas.
 - Ideas de desayunos, comidas, cenas y meriendas, alternativas y menú semanal orientativo.
 - Calculadoras con campos vacíos seguros y preferencias recordadas en una cuenta privada.
 - Progreso con entradas editables, energía, sueño y medidas opcionales.
-- Hip thrust: carga externa máxima, repeticiones opcionales, récord, cambio respecto al primer registro y gráfica; compara la misma variante y ejecución.
+- Progreso compara la actividad de 7, 28 u 84 días y muestra la evolución por ejercicio. El hip thrust distingue las series con barra de las marcas manuales.
 - Koala L&A con animación CSS suave, detenida al activar reducir movimiento.
 
 ## Datos y privacidad
@@ -23,7 +23,7 @@ El progreso, los borradores, el objetivo personal y los datos de calculadora se 
 
 La clave `sb_publishable_…` de `src/data/cloud-config.json` está diseñada para clientes públicos; el acceso depende de la sesión y de RLS. No hay claves secretas ni `service_role` en el código del cliente.
 
-Los datos se mantienen en memoria durante la sesión y no se guardan como nuevos registros en IndexedDB ni en la caché del service worker. El navegador sí puede recordar el token de sesión para facilitar el acceso; cerrar sesión retira los datos de la pantalla y elimina la sesión local. Las preferencias visuales y de consulta de la guía permanecen en el dispositivo.
+Los datos se mantienen en memoria durante la sesión y no se guardan como nuevos registros en IndexedDB ni en la caché del service worker. El navegador sí puede recordar el token de sesión para facilitar el acceso; cerrar sesión retira los datos de la pantalla y elimina la sesión local. El borrador de una sesión en marcha, con sus series y su reloj, se conserva en ese navegador. Al finalizar se confirma el resumen en la cuenta y se retira el borrador. Las preferencias visuales y de consulta de la guía permanecen en el dispositivo.
 
 La versión antigua utilizaba IndexedDB: sus registros se conservan para exportación explícita, sin subirlos automáticamente a una cuenta. Las importaciones antiguas no suben fotos ni historial de entrenamiento a Supabase. Esta versión no ofrece carga de fotos personales.
 

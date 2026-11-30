@@ -1,11 +1,12 @@
 import { createContext, useContext, useId, useLayoutEffect, useRef, useState, type ReactElement } from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowLeft, Calculator, ChevronRight } from 'lucide-react'
-import type { ProgressLog } from './types'
+import type { LatestHipMark } from './lib/gym-inventory'
+import { barbellHipThrustId } from './lib/hip-goal'
 import { parseDate } from './lib/dates'
 import './exercise-weight.css'
 
-type WeightTools={calculator:ReactElement; hipMark?:ProgressLog; prepareHip?:(load?:number)=>void}
+type WeightTools={calculator:ReactElement; hipMark?:LatestHipMark; prepareHip?:(load?:number)=>void}
 const WeightCalculator = createContext<WeightTools | null>(null)
 export const ExerciseWeightProvider = WeightCalculator.Provider
 
@@ -32,7 +33,7 @@ export function ExerciseWeightButton({ exerciseName, hevyId }: { exerciseName: s
   }
 
   if (!tools) return null
-  const hip=hevyId==='D57C2EC7'
+  const hip=hevyId===barbellHipThrustId
   const last=hip?tools.hipMark:undefined
   function openCalculator(button:HTMLButtonElement,load?:number) {
     trigger.current=button
@@ -40,15 +41,17 @@ export function ExerciseWeightButton({ exerciseName, hevyId }: { exerciseName: s
     setOpen(true)
   }
   return <>
-    {last?.hipThrustKg!==undefined&&<button type="button" className="exercise-last-load" aria-label="Usar este peso"
-      aria-describedby={lastMarkId} aria-haspopup="dialog" onClick={e=>openCalculator(e.currentTarget,last.hipThrustKg)}>
-      <span className="last-load-copy" id={lastMarkId}><small>Última marca · <time dateTime={last.date}>{new Intl.DateTimeFormat('es-ES',{day:'numeric',month:'short',year:'numeric'}).format(parseDate(last.date))}</time></small>
-        <strong>{last.hipThrustKg.toLocaleString('es-ES')} kg{last.hipThrustReps!==undefined?` × ${last.hipThrustReps} reps`:''}</strong></span>
-      <span className="last-load-action">Usar este peso<ChevronRight size={14} aria-hidden="true"/></span>
-    </button>}
-    <button type="button" className="exercise-weight-open" aria-haspopup="dialog" onClick={e=>openCalculator(e.currentTarget)}>
-      <Calculator size={17} aria-hidden="true"/> Calcular peso
-    </button>
+    <div className="exercise-weight-actions">
+      <button type="button" className="exercise-weight-open" aria-haspopup="dialog" onClick={e=>openCalculator(e.currentTarget)}>
+        <Calculator size={17} aria-hidden="true"/> Calcular peso
+      </button>
+      {last?.hipThrustKg!==undefined&&<button type="button" className="exercise-last-load" aria-label="Usar este peso"
+        aria-describedby={lastMarkId} aria-haspopup="dialog" onClick={e=>openCalculator(e.currentTarget,last.hipThrustKg)}>
+        <span className="last-load-copy" id={lastMarkId}><small>{last.source==='barbell'?'Última sesión con barra':'Última marca manual'}<span className="last-load-detail"> · <time dateTime={last.date}>{new Intl.DateTimeFormat('es-ES',{day:'numeric',month:'short',year:'numeric'}).format(parseDate(last.date))}</time></span></small>
+          <strong>{last.hipThrustKg.toLocaleString('es-ES')} kg<span className="last-load-detail">{last.hipThrustReps!==undefined?` × ${last.hipThrustReps} reps`:''}{last.source==='barbell'&&<small> · máx. del día</small>}</span></strong></span>
+        <span className="last-load-action"><span>Usar este peso</span><ChevronRight size={14} aria-hidden="true"/></span>
+      </button>}
+    </div>
     {open && createPortal(
       <dialog ref={dialog} className="exercise-weight-sheet" aria-labelledby={titleId} aria-describedby={exerciseId}
         onCancel={event => {

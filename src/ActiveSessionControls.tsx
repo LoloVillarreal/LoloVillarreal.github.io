@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { ChevronDown, Flag, Pause, Play, Timer } from 'lucide-react'
+import { ChevronDown, Ellipsis, Flag, Pause, Play, Timer } from 'lucide-react'
 import { AttendanceControl } from './TrainingCalendar'
 import { elapsedSeconds, formatSessionDuration, useElapsedSeconds, type SessionClock } from './lib/guide-position'
 import type { WorkoutDay } from './types'
@@ -31,6 +31,11 @@ export function ActiveSessionControls({day,date,cardioActivity,setLog,clock,revi
   const seconds = useElapsedSeconds(clock)
   const paused = clock?.runningSince === null
   const state = paused ? 'Entrenamiento en pausa' : 'Entrenamiento en curso'
+  const compact = !!minimize
+  const pauseLabel = paused ? 'Reanudar' : clock ? 'Pausar' : 'Iniciar cronómetro'
+  const [optionsOpen, setOptionsOpen] = useState(false)
+  const optionsButton = useRef<HTMLButtonElement>(null)
+  const optionsId = useId()
   const timerLabel = useId()
   const headingId = useId()
   const descriptionId = useId()
@@ -58,30 +63,48 @@ export function ActiveSessionControls({day,date,cardioActivity,setLog,clock,revi
     return duration ?? undefined
   }
 
-  return <section className="live-session-panel" aria-label="Estado del entrenamiento">
-    <header>
-      <strong className="live-session-state" data-paused={paused}><span aria-hidden="true"/>{state}</strong>
-      {minimize&&<button type="button" className="live-minimize" onClick={minimize}><ChevronDown size={17} aria-hidden="true"/>Minimizar</button>}
-    </header>
-    <div className="live-session-time">
-      <div><span id={timerLabel}><Timer size={15} aria-hidden="true"/>Tiempo de entrenamiento</span>
-        <strong role="timer" aria-live="off" aria-labelledby={timerLabel} className={seconds===null?'unknown-time':undefined}>
-          {seconds===null?'Sin medir':formatSessionDuration(seconds)}
-        </strong>
+  const timer = <strong role="timer" aria-live="off" aria-labelledby={timerLabel} className={seconds===null?'unknown-time':undefined}>
+    {seconds===null?'Sin medir':formatSessionDuration(seconds)}
+  </strong>
+  const pauseButton = <button type="button" className="secondary live-pause" aria-label={pauseLabel}
+    title={pauseLabel} onClick={paused||!clock?resume:pause}>
+    {paused||!clock?<Play size={17} aria-hidden="true"/>:<Pause size={17} aria-hidden="true"/>}
+    <span>{pauseLabel}</span>
+  </button>
+  const finishButton = !unavailable && <button type="button" className={compact||continueWorkout?'secondary':'primary'} aria-haspopup="dialog"
+    onClick={e=>{opener.current=e.currentTarget;setReview('finish')}}><Flag size={16} aria-hidden="true"/>Finalizar</button>
+  const cancelButton = <button type="button" className="live-discard" disabled={pendingSave} aria-haspopup="dialog"
+    onClick={e=>{opener.current=e.currentTarget;setReview('discard')}}>Cancelar entrenamiento</button>
+  const status = <strong className="live-session-state" data-paused={paused}><span aria-hidden="true"/>{state}</strong>
+
+  return <section className={'live-session-panel'+(compact?' live-session-panel--compact':'')} aria-label="Estado del entrenamiento">
+    {compact ? <>
+      <header className="live-compact-head">{status}
+        <button type="button" className="live-minimize" onClick={minimize}><ChevronDown size={16} aria-hidden="true"/>Minimizar</button>
+      </header>
+      <div className="live-controls-line">
+        <div className="live-compact-clock"><span id={timerLabel} className="sr-only">Tiempo de entrenamiento</span>{timer}</div>
+        {pauseButton}{finishButton}
+        <button ref={optionsButton} type="button" className="live-options" aria-label="Más opciones del entrenamiento" title="Más opciones"
+          aria-expanded={optionsOpen} aria-controls={optionsId} onClick={()=>setOptionsOpen(!optionsOpen)}>
+          <Ellipsis size={20} aria-hidden="true"/>
+        </button>
       </div>
-      {!(continueWorkout&&paused)&&<button type="button" className="secondary" onClick={paused||!clock?resume:pause}>
-        {paused||!clock?<Play size={17} aria-hidden="true"/>:<Pause size={17} aria-hidden="true"/>}
-        {paused?'Reanudar':!clock?'Iniciar cronómetro':'Pausar'}
+      <div id={optionsId} hidden={!optionsOpen} className="live-extra" onKeyDown={event=>{
+        if(event.key==='Escape'){setOptionsOpen(false);optionsButton.current?.focus()}
+      }}>{cancelButton}</div>
+    </> : <>
+      <header>{status}</header>
+      <div className="live-session-time">
+        <div><span id={timerLabel}><Timer size={15} aria-hidden="true"/>Tiempo de entrenamiento</span>{timer}</div>
+        {!(continueWorkout&&paused)&&pauseButton}
+      </div>
+      {unavailable&&<p>{unavailable}</p>}
+      {continueWorkout&&<button type="button" className="primary full live-session-return" onClick={()=>{if(paused)resume();continueWorkout()}}>
+        <Play size={17} aria-hidden="true"/>{paused?'Reanudar entrenamiento':'Continuar entrenamiento'}
       </button>}
-    </div>
-    {unavailable&&<p>{unavailable}</p>}
-    {continueWorkout&&<button type="button" className="primary full live-session-return" onClick={()=>{if(paused)resume();continueWorkout()}}>
-      <Play size={17} aria-hidden="true"/>{paused?'Reanudar entrenamiento':'Continuar entrenamiento'}
-    </button>}
-    <div className="live-session-actions">
-      {!unavailable&&<button type="button" className={continueWorkout?'secondary':'primary'} aria-haspopup="dialog" onClick={e=>{opener.current=e.currentTarget;setReview('finish')}}><Flag size={16} aria-hidden="true"/>Finalizar</button>}
-      <button type="button" className="live-discard" disabled={pendingSave} aria-haspopup="dialog" onClick={e=>{opener.current=e.currentTarget;setReview('discard')}}>Cancelar entrenamiento</button>
-    </div>
+      <div className="live-session-actions">{finishButton}{cancelButton}</div>
+    </>}
     {review && <dialog ref={dialog} className="live-session-dialog" aria-labelledby={headingId} aria-describedby={descriptionId}
       onCancel={event=>{event.preventDefault();if(!saving)setReview(null)}}>
       <h2 id={headingId}>{review==='discard'?'¿Cancelar este entrenamiento?':'¿Finalizar entrenamiento?'}</h2>

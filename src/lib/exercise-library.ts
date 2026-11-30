@@ -14,6 +14,12 @@ const additional:Exercise[]=catalog.filter(row=>!originals.some(item=>item.hevyI
 export const allExercises=[...originals,...additional]
 export const exerciseLibrary=allExercises.filter((exercise,index)=>allExercises.findIndex(item=>item.hevyId===exercise.hevyId)===index)
 export const exerciseById=new Map(allExercises.map(exercise=>[exercise.id,exercise]))
+export function exerciseLoadLabel(hevyId?:string) {
+  const type=hevyId?catalogById.get(hevyId)?.type:undefined
+  if(type==='bodyweight_assisted')return 'Ayuda'
+  if(type==='bodyweight_weighted')return 'Lastre'
+  return 'Peso'
+}
 export const exerciseUnit=(exercise:Exercise)=>exercise.unit==='seconds'?'seg.':exercise.unit==='meters'?'m':'reps'
 export const exerciseImage=(exercise:Exercise)=>catalogById.has(exercise.hevyId)&&!catalogById.get(exercise.hevyId)?.thumbnail_url?'./exercise-placeholder.svg':`./hevy/${exercise.hevyId}.jpg`
 export const searchText=(value:string)=>value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('es')

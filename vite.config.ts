@@ -52,6 +52,7 @@ export default defineConfig({
           react: ['react', 'react-dom'],
           icons: ['lucide-react'],
           storage: ['idb'],
+          supabase: ['@supabase/supabase-js'],
         },
       },
     },

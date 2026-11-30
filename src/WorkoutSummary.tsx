@@ -1,7 +1,10 @@
-import { useId } from 'react'
-import { CircleCheck, Clock3 } from 'lucide-react'
+import { useId, useMemo } from 'react'
+import { Award, CircleCheck, Clock3, Layers } from 'lucide-react'
 import type { Attendance } from './lib/attendance'
 import type { PerformedExercise } from './lib/workout-sets'
+import { exerciseLoadLabel } from './lib/exercise-library'
+import { recordedExerciseId } from './lib/previous-exercise-sets'
+import { sessionLoadHighlights } from './lib/session-highlights'
 import { parseDate } from './lib/dates'
 import { formatSessionDuration } from './lib/guide-position'
 import './workout-summary.css'
@@ -11,21 +14,24 @@ const weightFormat = new Intl.NumberFormat('es-ES', { maximumSignificantDigits: 
 const units = { reps: 'reps', seconds: 's', meters: 'm' }
 
 function LoggedSets({ exercise, name }: { exercise: PerformedExercise; name: string }) {
+  const label=exerciseLoadLabel(recordedExerciseId(name,exercise.hevyId))
   return <dl className="summary-sets" aria-label={`Series anotadas de ${name}`}>
     {exercise.sets.map(set => <div key={set.number}>
       <dt>Serie {set.number}</dt>
       <dd>{[
-        set.kg !== undefined && `${weightFormat.format(set.kg)} kg`,
+        set.kg !== undefined && `${weightFormat.format(set.kg)} kg${label==='Peso'?'':' de '+label.toLocaleLowerCase('es')}`,
         set.amount !== undefined && `${set.amount} ${units[exercise.unit]}${exercise.perSide?' por lado':''}`,
       ].filter(Boolean).join(' · ')}</dd>
     </div>)}
   </dl>
 }
 
-export function WorkoutSummary({ entry }: { entry: Attendance }) {
+export function WorkoutSummary({ entry, confirmedValues }: { entry: Attendance; confirmedValues?: Record<string, unknown> }) {
   const headingId = useId()
   const strength = entry.type === 'strength'
   const names = entry.exerciseNames
+  const series = entry.performedSets?.reduce((sum, group) => sum + group.sets.length, 0)
+  const highlights = useMemo(() => sessionLoadHighlights(entry, confirmedValues), [entry, confirmedValues])
 
   return <section className="workout-summary" id={`workout-summary-${entry.date}`} tabIndex={-1} aria-labelledby={headingId}>
     <header>
@@ -33,13 +39,16 @@ export function WorkoutSummary({ entry }: { entry: Attendance }) {
       <h3>{entry.title}</h3>
       <p><time dateTime={entry.date}>{summaryDate.format(parseDate(entry.date))}</time> · {strength ? 'Fuerza' : 'Cardio'}</p>
     </header>
-    <dl className="summary-duration">
+    <div className="summary-figures"><dl className="summary-duration">
       <dt><Clock3 size={17} aria-hidden="true"/>Tiempo de entrenamiento</dt>
       <dd>{entry.durationSeconds === undefined
         ? 'Sin registrar'
         : <time dateTime={`PT${entry.durationSeconds}S`}>{formatSessionDuration(entry.durationSeconds)}</time>}
       </dd>
     </dl>
+    {series !== undefined && <dl className="summary-duration">
+      <dt><Layers size={17} aria-hidden="true"/>Series anotadas</dt><dd className="summary-count">{series}</dd>
+    </dl>}</div>
     <div>
       <h4>{strength ? 'Ejercicios de la rutina' : 'Actividad de cardio'}</h4>
       {names?.length
@@ -48,8 +57,14 @@ export function WorkoutSummary({ entry }: { entry: Attendance }) {
             {!entry.performedSets && <p className="summary-missing">Sin series anotadas.</p>}
             <ol>{names.map((name, index) => {
               const logged = entry.performedSets?.find(group => group.exerciseIndex === index)
+              const highlight = highlights.get(index)
               return <li key={index}><span>{name}</span>
-                {logged?.replaced && <small className="summary-set-note">Sustituido durante la sesión</small>}
+                {highlight && <div className="summary-highlight"><Award size={17} aria-hidden="true"/>
+                  <span><b>{highlight.current.assisted ? 'Menor ayuda' : 'Mejor carga en tus sesiones'} · {weightFormat.format(highlight.current.kg)} kg</b>
+                    <small>Anterior · {weightFormat.format(highlight.previous.kg)} kg el {summaryDate.format(parseDate(highlight.previous.date))}</small>
+                  </span>
+                </div>}
+                {logged?.replaced && <small className="summary-set-note">Retirado de la rutina durante la sesión</small>}
                 {logged && <LoggedSets exercise={logged} name={name}/>}
                 {entry.performedSets && !logged && <small className="summary-set-note">Sin series anotadas</small>}
               </li>

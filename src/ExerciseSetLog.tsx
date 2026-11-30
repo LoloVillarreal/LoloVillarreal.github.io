@@ -1,5 +1,6 @@
 import { useId, useRef, useState } from 'react'
-import { Check, Copy, Plus } from 'lucide-react'
+import { Check, Copy, Plus, TrendingUp } from 'lucide-react'
+import { exerciseLoadLabel } from './lib/exercise-library'
 import type { Exercise } from './types'
 import { parseDate } from './lib/dates'
 import type { PreviousExerciseSets } from './lib/previous-exercise-sets'
@@ -12,12 +13,14 @@ type Props = {
   previous?: PreviousExerciseSets
   onChange: (entry: SetEntry) => boolean | void
   disabled?: boolean
+  onHistory?: () => void
 }
 
-function SetField({ label, value, weight, disabled, onChange }: {
+function SetField({ label, value, weight, last, disabled, onChange }: {
   label: string
   value?: number
   weight?: boolean
+  last?: boolean
   disabled?: boolean
   onChange: (value: number | undefined) => boolean | void
 }) {
@@ -48,7 +51,7 @@ function SetField({ label, value, weight, disabled, onChange }: {
   }
 
   return <>
-    <input type="text" inputMode={weight ? 'decimal' : 'numeric'} autoComplete="off" spellCheck={false}
+    <input type="text" inputMode={weight ? 'decimal' : 'numeric'} enterKeyHint={last ? 'done' : 'next'} autoComplete="off" spellCheck={false}
       aria-label={label} aria-invalid={!!error || undefined} aria-describedby={error ? messageId : undefined}
       disabled={disabled} placeholder="—" value={draft ?? display}
       onChange={event => update(event.target.value)}
@@ -59,10 +62,12 @@ function SetField({ label, value, weight, disabled, onChange }: {
 
 const historyDate = new Intl.DateTimeFormat('es-ES', {day:'numeric', month:'short', year:'numeric'})
 
-function SetRow({ row, previous, showPrevious, unit, perSide, onChange, disabled }: {
+function SetRow({ row, previous, showPrevious, unit, loadLabel, last, perSide, onChange, disabled }: {
   row: SetEntry
   previous?: SetEntry
   showPrevious: boolean
+  last: boolean
+  loadLabel: ReturnType<typeof exerciseLoadLabel>
   unit: 'Repeticiones' | 'Segundos' | 'Metros'
   perSide?: boolean
   onChange: Props['onChange']
@@ -71,7 +76,7 @@ function SetRow({ row, previous, showPrevious, unit, perSide, onChange, disabled
   const [copies, setCopies] = useState(0)
   const [feedback, setFeedback] = useState('')
   const [copied, setCopied] = useState(false)
-  const weight = previous?.kg !== undefined ? `${String(previous.kg).replace('.', ',')} kg` : ''
+  const weight = previous?.kg !== undefined ? `${String(previous.kg).replace('.', ',')} kg${loadLabel==='Peso'?'':' de '+loadLabel.toLocaleLowerCase('es')}` : ''
   const suffix = {Repeticiones:'reps', Segundos:'s', Metros:'m'}[unit]
   const amount = previous?.amount !== undefined ? `${previous.amount} ${suffix}${perSide ? ' por lado' : ''}` : ''
 
@@ -98,9 +103,9 @@ function SetRow({ row, previous, showPrevious, unit, perSide, onChange, disabled
 
   return <tr data-set-number={row.number}>
     <th scope="row">{row.number}</th>
-    <td><SetField key={weight ? copies : 0} label={`Peso en kg, serie ${row.number}`} value={row.kg} weight disabled={disabled}
+    <td><SetField key={weight ? copies : 0} label={`${loadLabel} en kg, serie ${row.number}`} value={row.kg} weight disabled={disabled}
       onChange={kg => edit({ ...row, kg })}/></td>
-    <td><SetField key={amount ? copies : 0} label={`${unit}, serie ${row.number}`} value={row.amount} disabled={disabled}
+    <td><SetField key={amount ? copies : 0} label={`${unit}, serie ${row.number}`} last={last} value={row.amount} disabled={disabled}
       onChange={amount => edit({ ...row, amount })}/></td>
     {showPrevious && <td className="set-reference">
       {previous ? <button type="button" className="set-reference-copy" disabled={disabled} onClick={copy}
@@ -113,11 +118,12 @@ function SetRow({ row, previous, showPrevious, unit, perSide, onChange, disabled
   </tr>
 }
 
-export function ExerciseSetLog({ exercise, sets, previous, onChange, disabled }: Props) {
+export function ExerciseSetLog({ exercise, sets, previous, onChange, disabled, onHistory }: Props) {
   const titleId = useId()
   const [addedRows, setAddedRows] = useState<number[]>([])
   const table = useRef<HTMLTableElement>(null)
   const unit = exercise.unit === 'seconds' ? 'Segundos' : exercise.unit === 'meters' ? 'Metros' : 'Repeticiones'
+  const loadLabel=exerciseLoadLabel(exercise.hevyId)
   const scheduled = Array.from({length: exercise.sets}, (_, index) => index + 1)
   const rows = [...new Set([...scheduled, ...addedRows, ...sets.map(set => set.number),
     ...(previous?.sets.map(set => set.number) ?? [])])].sort((a,b) => a-b)
@@ -131,14 +137,28 @@ export function ExerciseSetLog({ exercise, sets, previous, onChange, disabled }:
   }
 
   return <section aria-labelledby={titleId} className={`exercise-set-log${previous ? ' has-previous-sets' : ''}`}>
-    <div className="set-log-heading"><h3 id={titleId}>Mis series</h3>
-      {previous && <p>Última vez · <time dateTime={previous.date}>{historyDate.format(parseDate(previous.date))}</time></p>}
+    <div className="set-log-heading">
+      <div><h3 id={titleId}>Mis series</h3>
+        {previous && <p>Última vez · <time dateTime={previous.date}>{historyDate.format(parseDate(previous.date))}</time></p>}
+      </div>
+      {previous && onHistory && <button className="text-button set-history-link" type="button" aria-label={'Ver evolución de '+exercise.name} onClick={onHistory}>
+        <TrendingUp size={15} aria-hidden="true"/>Ver evolución
+      </button>}
     </div>
-    <table ref={table} aria-labelledby={titleId}>
-      <thead><tr><th scope="col">Serie</th><th scope="col">Peso (kg)</th><th scope="col">{unit === 'Repeticiones' && previous ? <abbr title="Repeticiones">Reps</abbr> : unit}{exercise.perSide && <small>por lado</small>}</th>{previous && <th scope="col">Copiar anterior</th>}</tr></thead>
+    <table ref={table} aria-labelledby={titleId} onKeyDown={event => {
+      const field = event.target
+      if (event.key !== 'Enter' || event.nativeEvent.isComposing || !(field instanceof HTMLInputElement)) return
+      event.preventDefault()
+      if (field.getAttribute('aria-invalid') === 'true') return
+      const fields = Array.from(event.currentTarget.querySelectorAll<HTMLInputElement>('input:enabled'))
+      const next = fields[fields.indexOf(field) + 1]
+      if (next) next.focus()
+      else field.blur()
+    }}>
+      <thead><tr><th scope="col">Serie</th><th scope="col">{loadLabel} (kg)</th><th scope="col">{unit === 'Repeticiones' && previous ? <abbr title="Repeticiones">Reps</abbr> : unit}{exercise.perSide && <small>por lado</small>}</th>{previous && <th scope="col">Copiar anterior</th>}</tr></thead>
       <tbody>{rows.map(number => {
         const row = sets.find(set => set.number === number) ?? { number }
-        return <SetRow key={exercise.id + ':' + number} row={row} unit={unit} perSide={exercise.perSide}
+        return <SetRow key={exercise.id + ':' + number} row={row} unit={unit} loadLabel={loadLabel} last={number === rows[rows.length-1]} perSide={exercise.perSide}
           previous={previous?.sets.find(set => set.number === number)} showPrevious={!!previous}
           onChange={onChange} disabled={disabled}/>
       })}</tbody>

@@ -1,0 +1,21 @@
+.rest-timer .rest-actions { align-items:center; flex-wrap:wrap; }
+.rest-timer .rest-extend {
+  min-height:44px; padding:0 .7rem; border:1px solid var(--line); border-radius:12px;
+  background:var(--surface); color:var(--text); font-size:.875rem; font-weight:650;
+  font-variant-numeric:tabular-nums; white-space:nowrap;
+}
+.training-session .rest-timer.rest-timer--compact {
+  flex-wrap:wrap; gap:.3rem .6rem; padding:.45rem .7rem; margin:.75rem 0;
+  border:1px solid var(--line); border-radius:14px; background:var(--surface2);
+}
+.rest-timer--compact .rest-readout {
+  display:flex; flex-wrap:wrap; align-items:center; gap:0 .45rem;
+}
+.rest-timer--compact .rest-readout .eyebrow {
+  margin:0; font-size:.8rem; font-weight:600; letter-spacing:0; text-transform:none;
+}
+.rest-timer--compact .rest-readout [role=timer] { font-size:1.15rem; letter-spacing:-.03em; margin:0; }
+.rest-timer--compact .rest-readout [role=status]:not(.sr-only) { flex-basis:100%; margin:.1rem 0 0; }
+.rest-timer--compact .rest-actions { gap:.25rem; }
+.rest-timer--compact .rest-actions .primary { min-height:44px; border-radius:12px; padding:.35rem .65rem; font-size:.85rem; }
+.rest-timer--compact .rest-actions .icon-button { height:44px; width:44px; background:transparent; }

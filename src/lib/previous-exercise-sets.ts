@@ -13,6 +13,10 @@ for (const exercise of allExercises) {
   legacyIds.set(exercise.name, previous === undefined || previous === exercise.hevyId ? exercise.hevyId : null)
 }
 
+export function recordedExerciseId(name: string, hevyId?: string): string | undefined {
+  return hevyId ?? legacyIds.get(name) ?? undefined
+}
+
 export function previousExerciseSets(
   confirmedValues: Record<string, unknown>,
   beforeDate: string,
@@ -26,7 +30,7 @@ export function previousExerciseSets(
     if (!attendanceEntryValid(key, receipt) || !receipt.performedSets || !receipt.exerciseNames) continue
     const names = receipt.exerciseNames
     const matches = receipt.performedSets.filter(group => {
-      const hevyId = group.hevyId ?? legacyIds.get(names[group.exerciseIndex])
+      const hevyId = recordedExerciseId(names[group.exerciseIndex], group.hevyId)
       return hevyId === exercise.hevyId && group.unit === (exercise.unit ?? 'reps') &&
         Boolean(group.perSide) === Boolean(exercise.perSide)
     })

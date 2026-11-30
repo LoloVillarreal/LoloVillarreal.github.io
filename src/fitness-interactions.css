@@ -1,0 +1,31 @@
+/* Dock order determines which side the destination enters from. The dock itself stays still. */
+@media (prefers-reduced-motion:no-preference) {
+  .fitness-viewport:not([data-economize]) .workspace[data-arrival] {
+    animation:fitness-page-arrive 165ms cubic-bezier(.22,.72,.24,1);
+  }
+  .workspace[data-arrival=left] { --arrival-x:-7px; }
+  .workspace[data-arrival=right] { --arrival-x:7px; }
+  .fitness-viewport:not([data-economize]) .live-session-dialog[open],
+  body:has(.fitness-viewport:not([data-economize])) > .exercise-weight-sheet[open] {
+    animation:fitness-sheet-arrive 170ms cubic-bezier(.22,.72,.24,1);
+  }
+  .fitness-viewport:not([data-economize]) .workout-summary header h2 > svg {
+    animation:fitness-check-arrive 200ms ease-out;
+  }
+  .fitness-viewport:not([data-economize]) :is(.main-dock button,.training-session-next,.home-gym-plates,.choice-menu-row):active {
+    transform:scale(.97);
+  }
+}
+@keyframes fitness-page-arrive {
+  from { opacity:.78; transform:translateX(var(--arrival-x,0)); }
+  to { opacity:1; transform:none; }
+}
+@keyframes fitness-sheet-arrive {
+  from { opacity:.8; transform:translateY(7px); }
+  to { opacity:1; transform:none; }
+}
+@keyframes fitness-check-arrive {
+  from { transform:scale(.72); }
+  70% { transform:scale(1.09); }
+  to { transform:none; }
+}

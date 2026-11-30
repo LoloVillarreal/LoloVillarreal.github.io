@@ -11,9 +11,8 @@ import { AccountPanel, AccountProvider, useAccount } from './lib/account'
 import { isoDate } from './lib/dates'
 import { backupJson, download } from './lib/files'
 import { currentTheme, themes } from './lib/appearance'
-import { HomeScreen, TrainingScreen, NutritionScreen, ProgressScreen, MoreScreen } from './screens'
-import ToolsScreen from './ToolsScreen'
-import BarbellCalculator, { initialBarSetup } from './BarbellCalculator'
+import { HomeScreen, TrainingScreen, MoreScreen } from './screens'
+import { initialBarSetup } from './lib/gym-tools'
 import { ExerciseWeightProvider } from './ExerciseWeight'
 import { RememberedGifShelf, SavedRoutineGifs } from './SavedRoutineGifs'
 import { useGymSettings } from './GymInventory'
@@ -22,10 +21,18 @@ import SectionSwitch from './SectionSwitch'
 import { pendingWorkout, WorkoutReturn } from './WorkoutReturn'
 import './access.css'
 import './main-dock.css'
-import type { AppSettings, CardioLog, NavSection, ProgressLog, WorkoutLog } from './types'
+import type { AppSettings, CardioLog, Exercise, NavSection, ProgressLog, WorkoutLog } from './types'
 
+const ToolsScreen = lazy(()=>import('./ToolsScreen'))
+const BarbellCalculator = lazy(()=>import('./BarbellCalculator'))
+const ProgressScreen = lazy(()=>import('./ProgressScreen').then(module=>({default:module.ProgressScreen})))
+const loadingCalculator = <p role="status">Abriendo la calculadora…</p>
 const GymPreview=lazy(()=>import('./GymPreview'))
 const PolicePanel=lazy(()=>import('./police/PolicePanel'))
+const dockSections = [
+  ['training','Entrenos',Dumbbell], ['progress','Progreso',TrendingUp],
+  ['home','Inicio',Home], ['nutrition','Herramientas',Wrench], ['more','Ajustes',Settings],
+] as const
 
 function App(){return <StorageProvider><AccountProvider><Workspace/></AccountProvider></StorageProvider>}
 
@@ -42,7 +49,7 @@ function Workspace(){
   const [barSetup,setBarSetup]=useState(initialBarSetup)
   useEffect(()=>{setBarSetup(initialBarSetup())},[account.session?.user.id])
   const [navigation,setNavigation]=useState(()=>({day:isoDate(),section:'home' as NavSection,tool:'',trainingDate:isoDate(),nutritionDate:isoDate(),tab:'settings' as 'calc'|'tips'|'settings'}))
-  const hipMark=useMemo(()=>latestHipMark(account.confirmedValues,navigation.day),[account.confirmedValues,navigation.day])
+  const hipMark=useMemo(()=>account.complete ? latestHipMark(account.confirmedValues,navigation.day) : undefined,[account.complete,account.confirmedValues,navigation.day])
   const [homeVisit,setHomeVisit]=useState(0)
   const [keyboardHeight,setKeyboardHeight]=useState<number>()
   useEffect(()=>{
@@ -80,6 +87,8 @@ function Workspace(){
   },[])
   const [toast,notify]=useState('')
   const [trainingDirty,setTrainingDirty]=useState(false)
+  const [exerciseHistory,setExerciseHistory]=useState<Exercise>()
+  const [arrival,setArrival]=useState<'left'|'right'>()
   const [progressIntent,setProgressIntent]=useState<'strength'>()
   const {reader,bookmark,setReader:changeReader,finish,pause,resume,updateSet}=useGuidePosition(account.session?.user.id)
   const [initialPreview,setInitialPreview]=useState<GuidePosition|null>(null)
@@ -135,17 +144,27 @@ function Workspace(){
   useEffect(()=>{if(toast){const id=setTimeout(()=>notify(''),4500);return()=>clearTimeout(id)}},[toast])
   const go=(section:NavSection,date?:string,tab?:'calc'|'tips'|'settings')=>{
     if(trainingDirty&&(section==='home'||section!==navigation.section||(date&&date!==navigation.trainingDate)||(tab&&tab!==navigation.tab))&&!confirm('Hay cambios sin guardar en tu rutina. ¿Quieres salir y descartarlos?'))return false
+    const destination = tab === 'calc' ? 'nutrition' : section
+    if (destination !== navigation.section) {
+      const currentIndex = dockSections.findIndex(([id]) => id === navigation.section)
+      const nextIndex = dockSections.findIndex(([id]) => id === destination)
+      setArrival(nextIndex > currentIndex ? 'right' : 'left')
+    }
+    setExerciseHistory(undefined)
     setProgressIntent(undefined)
     setInitialPreview(null)
     if(section==='training'&&reader&&date===reader.date)changeReader(null)
     setNavigation(v=>({...v,section:tab==='calc'?'nutrition':section,tool:tab==='calc'?'calc':'',...(date?{trainingDate:date}:{}),...(tab?{tab:tab==='calc'?'settings':tab}:{})}));return true
   }
-  const setReader=(position:GuidePosition|null)=>{
+  const setReader=(position:GuidePosition|null,expectedStartedAt?:number|null)=>{
     if(position && activeDate && !confirmedDay && position.date!==activeDate) {
       notify('Hay un entrenamiento pendiente. Ábrelo para finalizarlo o cancelarlo.')
       return
     }
-    changeReader(position)
+    const plan=position && account.values['training:'+position.date]
+    if(position && !position.exerciseId && trainingEntryValid('training:'+position.date,plan)){
+      changeReader({...position,exerciseId:plan.exercises[position.index]?.exerciseId},expectedStartedAt)
+    }else changeReader(position,expectedStartedAt)
   }
   const startTraining=(date:string,index=0)=>{
     const plan=account.values['training:'+date]
@@ -171,7 +190,7 @@ function Workspace(){
     </div>}
   </>
   const exerciseCalculator={
-    calculator:<BarbellCalculator setup={barSetup} setSetup={setBarSetup} gym={gym} showPlatesByTarget/>,
+    calculator:<Suspense fallback={loadingCalculator}><BarbellCalculator setup={barSetup} setSetup={setBarSetup} gym={gym} showPlatesByTarget/></Suspense>,
     hipMark,
     prepareHip:(load?:number)=>{
       const bar=gym.saved?.hipBar
@@ -187,27 +206,27 @@ function Workspace(){
   const activeWorkout=pendingWorkout(bookmark,account.values,isoDate(),account.confirmedValues)
   const floatingWorkout=section==='home'||section==='training'&&activeWorkout?.date===navigation.trainingDate?null:activeWorkout
   const cacheMessage=cacheReady?'Guía disponible sin conexión':cacheError||!('serviceWorker' in navigator)?'Guía disponible con conexión':'Preparando la guía para usarla sin conexión…'
-  return <ExerciseWeightProvider value={exerciseCalculator}><div className="fitness-viewport" style={keyboardHeight ? {height:keyboardHeight} : undefined}>
+  return <ExerciseWeightProvider value={exerciseCalculator}><div className="fitness-viewport" data-economize={!online||limitedData||undefined} style={keyboardHeight ? {height:keyboardHeight} : undefined}>
     <div id="fitness-scroll"><div className="app-shell">
     {serviceNotice}
     <header className="topbar">
       <div className="header-actions">{themeControl}</div>
       <div className="brand">
         <div className="brand-signature"><Koala/><b>Plan</b> Lolo &amp; alexia</div>
-        <h1>{{home:'Inicio',training:'Entrenamientos',nutrition:'Herramientas',progress:'Tu progreso',more:'Ajustes'}[section]}</h1>
+        <h1 id="fitness-page-title">{{home:'Inicio',training:'Entrenamientos',nutrition:'Herramientas',progress:'Tu progreso',more:'Ajustes'}[section]}</h1>
       </div>
       <div className="header-actions"><SectionSwitch onClick={async()=>{if(trainingDirty&&!confirm('¿Salir sin guardar los cambios de la rutina?'))return;try{await account.flush();location.hash='#police'}catch{notify('Guarda los cambios pendientes antes de cambiar de apartado.')}}}/></div></header>
     {(section==='more'||storage.error||storage.saving||(!cacheReady&&section==='home')) && <div className={`save-state ${storage.error?'failed':''}`} role="status" aria-live="polite">{storage.error?<><span>{storage.error}</span><button onClick={()=>storage.flush().catch(()=>{})}>Reintentar</button><button onClick={emergencyCopy}>Exportar cambios</button></>:<><Check size={14}/>{storage.saving?'Guardando preferencia…':cacheMessage}</>}</div>}
-    <main className={`workspace workspace--${section}`} tabIndex={-1}>
+    <main key={section} className={`workspace workspace--${section}`} aria-labelledby="fitness-page-title" data-arrival={arrival} tabIndex={-1}>
       {section==='training'&&(!reader||!online||!account.values['training:'+reader.date])&&<SavedRoutineGifs key={account.session.user.id} userId={account.session.user.id}/>}
       {section==='home'&&<HomeScreen key={homeVisit} onDirtyChange={setTrainingDirty} go={go} reader={bookmark} startTraining={startTraining}
         onOpenPlates={()=>{if(go('nutrition'))setNavigation(v=>({...v,tool:'plates'}))}}
         onStrength={()=>{if(go('progress'))setProgressIntent('strength')}}/>}
-      {section==='training'&&<TrainingScreen date={navigation.trainingDate} setDate={date=>{setInitialPreview(null);setNavigation(v=>({...v,trainingDate:date}))}} notify={notify} reader={reader} bookmark={bookmark} setReader={setReader} initialPreview={initialPreview} pause={pause} resume={resume} updateSet={updateSet} discard={finish} finish={finish} onDirtyChange={setTrainingDirty}/>}
-      {section==='nutrition'&&<ToolsScreen notify={notify} tool={legacyCalc?'calc':navigation.tool??''}
+      {section==='training'&&<TrainingScreen date={navigation.trainingDate} setDate={date=>{setInitialPreview(null);setNavigation(v=>({...v,trainingDate:date}))}} notify={notify} reader={reader} bookmark={bookmark} setReader={setReader} initialPreview={initialPreview} pause={pause} resume={resume} updateSet={updateSet} onExerciseHistory={exercise=>{if(go('progress'))setExerciseHistory(exercise)}} discard={finish} finish={finish} onDirtyChange={setTrainingDirty}/>}
+      {section==='nutrition'&&<Suspense fallback={<p role="status">Abriendo las herramientas…</p>}><ToolsScreen notify={notify} tool={legacyCalc?'calc':navigation.tool??''}
         barCalculator={<BarbellCalculator setup={barSetup} setSetup={setBarSetup} gym={gym}/>}
-        setTool={tool=>setNavigation(v=>({...v,section:'nutrition',tool,tab:'settings'}))}/>}
-      {section==='progress'&&<ProgressScreen initialCapture={progressIntent} hide={settings.hideSensitive} notify={notify} onTraining={(date=isoDate())=>go('training',date)}/>}
+        setTool={tool=>setNavigation(v=>({...v,section:'nutrition',tool,tab:'settings'}))}/></Suspense>}
+      {section==='progress'&&<Suspense fallback={<p role="status">Abriendo tu progreso…</p>}><ProgressScreen initialExercise={exerciseHistory} initialCapture={progressIntent} hide={settings.hideSensitive} notify={notify} onTraining={(date=isoDate())=>go('training',date)}/></Suspense>}
       {section==='more'&&<MoreScreen tab={navigation.tab} setTab={tab=>{if(tab==='calc')go('nutrition',undefined,'calc');else setNavigation(v=>({...v,tab}))}} settings={settings} saveSettings={saveSettings} legacyAvailable={workoutLogs.length+cardioLogs.length+progressLogs.length>0||Object.keys(checks).length>0} notify={notify}/>}
     </main>
     </div></div>
@@ -216,11 +235,7 @@ function Workspace(){
       onResume={()=>startTraining(floatingWorkout.date,floatingWorkout.index)}/>}
     <nav className="bottom-nav main-dock" aria-label="Navegación principal" hidden={keyboardHeight!==undefined}
       data-economize={!online||limitedData||undefined}>
-      {([
-        ['training','Entrenos',Dumbbell], ['progress','Progreso',TrendingUp],
-        ['home','Inicio',Home],
-        ['nutrition','Herramientas',Wrench], ['more','Ajustes',Settings],
-      ] as const).map(([id,label,Icon])=>
+      {dockSections.map(([id,label,Icon])=>
         <button key={id} type="button" className={id==='home'?'dock-home':undefined}
           aria-current={id===section?'page':undefined}
           onClick={event=>{

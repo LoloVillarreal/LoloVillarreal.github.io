@@ -5,7 +5,12 @@
   display:flex;
   flex-direction:column;
 }
-html:has(.fitness-viewport),body:has(.fitness-viewport) { overflow:hidden; overscroll-behavior:none; }
+html:has(.fitness-viewport),body:has(.fitness-viewport) {
+  overflow: hidden;
+  /* Keep focus and scrollIntoView inside the content pane, including on iOS. */
+  overflow: clip;
+  overscroll-behavior: none;
+}
 #fitness-scroll {
   flex:1 1 0;
   min-height:0;

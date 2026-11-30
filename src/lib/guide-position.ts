@@ -3,7 +3,7 @@ import { validDate } from './dates'
 import { readSetLog, replaceSet, type SetEntry, type SetLog } from './workout-sets'
 
 export type SessionClock = { startedAt: number; elapsedMs: number; runningSince: number | null }
-export type GuidePosition = { date: string; index: number; clock?: SessionClock; setLog?: SetLog }
+export type GuidePosition = { date: string; index: number; exerciseId?:string; clock?: SessionClock; setLog?: SetLog }
 type Bookmark = GuidePosition & { open: boolean }
 const memory = new Map<string, string | null>()
 const bookmarkKey = (owner: string) => 'la-guide:' + owner
@@ -20,13 +20,20 @@ function bookmarkFrom(raw: string | null): Bookmark | null {
     if (!saved || !validDate(saved.date) || !Number.isInteger(saved.index) ||
         saved.index < 0 || saved.index >= 30 || typeof saved.open !== 'boolean') return null
     const {date, index, open, clock} = saved
+    const exerciseId=typeof saved.exerciseId==='string' && saved.exerciseId.length<=160?saved.exerciseId:undefined
+    const location={date,index,open,...(exerciseId&&{exerciseId})}
     const validClock = clock && Number.isSafeInteger(clock.startedAt) && clock.startedAt >= 0 &&
       Number.isSafeInteger(clock.elapsedMs) && clock.elapsedMs >= 0 &&
       (clock.runningSince === null || Number.isSafeInteger(clock.runningSince) && clock.runningSince >= 0)
-    if (!validClock) return {date, index, open}
+    if (!validClock) return location
     const setLog = readSetLog(saved.setLog)
-    return {date, index, open, clock, ...(setLog && {setLog})}
+    return {...location, clock, ...(setLog && {setLog})}
   } catch { return null }
+}
+
+export function currentExerciseIndex(position:Pick<GuidePosition,'index'|'exerciseId'>, exercises:ReadonlyArray<{exerciseId:string}>) {
+  const match=position.exerciseId?exercises.findIndex(item=>item.exerciseId===position.exerciseId):-1
+  return match>=0?match:Math.max(0,Math.min(position.index,exercises.length-1))
 }
 
 function startedClock(now: number): SessionClock {
@@ -116,12 +123,15 @@ export function useGuidePosition(owner?: string) {
   return {
     bookmark,
     reader: bookmark?.open ? bookmark : null,
-    setReader(position: GuidePosition | null) {
+    setReader(position: GuidePosition | null, expectedStartedAt?:number|null) {
       return change(current => {
         if (!position) return current?.open ? {...current, open: false} : current
         if (!validDate(position.date) || !Number.isInteger(position.index) || position.index < 0 || position.index >= 30) return current
         if (current && current.date !== position.date) return current
-        return {...current, date: position.date, index: position.index, open: true, clock: current?.clock ?? startedClock(Date.now())}
+        if (expectedStartedAt !== undefined && (!current || (current.clock?.startedAt ?? null) !== expectedStartedAt)) return current
+        // Moving the cursor after saving an edit must preserve even a legacy session without a clock.
+        const clock=expectedStartedAt!==undefined?current?.clock:current?.clock??startedClock(Date.now())
+        return {...current, date: position.date, index: position.index, exerciseId:position.exerciseId, open: true, clock}
       })
     },
     updateSet(date: string, startedAt: number, exerciseId: string, entry: SetEntry) {

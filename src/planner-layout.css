@@ -61,3 +61,34 @@
   border: 1px solid var(--line); border-radius: 12px;
 }
 .plan-select svg { position: absolute; top: 50%; right: 12px; transform: translateY(-50%); pointer-events: none; }
+.live-edit-exercises {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--olive);
+  font: inherit;
+  font-weight: 650;
+}
+.live-edit-exercises:active { background: var(--surface2); }
+
+.day-plan-editor .exercise-actions { flex-wrap: wrap; }
+.current-exercise-label { color: var(--olive); }
+.recent-routines { border-block: 1px solid var(--line); }
+.recent-routines button {
+  display: flex; align-items: center; gap: .55rem; width: 100%; min-height: 44px;
+  padding: .5rem .3rem; text-align: left; background: transparent; color: var(--text); border: 0;
+}
+.recent-routines button > svg:last-child { margin-inline-start: auto; flex-shrink: 0; color: var(--olive); }
+.recent-routines-toggle { font-weight: 650; }
+.recent-routines-toggle[aria-expanded=true] > svg:last-child { transform: rotate(90deg); }
+.recent-routines ul { margin: 0; padding: 0; list-style: none; }
+.recent-routines li { border-top: 1px solid var(--line); }
+.recent-routines li button span { display: grid; min-width: 0; }
+.recent-routines li strong { overflow-wrap: anywhere; }
+.recent-routines li small { font-size: .75rem; color: var(--muted); line-height: 1.5; }

@@ -64,3 +64,16 @@ body:has(.exercise-weight-sheet[open]) { overflow:hidden; }
 .gym-load-hint { padding:0 12px; color:var(--olive); text-align:center; font-size:.85rem; }
 .gym-stock-unavailable { grid-column:1/-1; margin:0; color:var(--muted); font-size:.85rem; }
 .plate-tile:disabled { opacity:.55; }
+.exercise-weight-actions { display:contents; }
+.training-session-dose .exercise-weight-actions {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,7.3rem),1fr));
+  align-items:stretch; gap:.35rem; margin-top:.15rem;
+}
+.training-session-dose .exercise-weight-actions button { min-width:0; min-height:44px; margin:0; padding:4px 8px; }
+.training-session-dose .exercise-last-load { gap:3px; }
+.training-session-dose .last-load-copy { gap:0; }
+.training-session-dose .last-load-copy > small { font-size:.69rem; line-height:1.15; }
+.training-session-dose .last-load-copy > strong { font-size:.9rem; line-height:1.25; }
+.training-session-dose .last-load-detail,.training-session-dose .last-load-action > span {
+  position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap;
+}

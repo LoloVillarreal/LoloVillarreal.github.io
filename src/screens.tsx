@@ -12,7 +12,7 @@ import BarbellDrawing from './BarbellDrawing'
 import { WorkoutReturn, pendingWorkout } from './WorkoutReturn'
 import { exerciseUnit } from './lib/exercise-library'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type SetStateAction } from 'react'
-import { Apple, ArrowLeft, Calculator, Check, ChevronDown, ChevronRight, Dumbbell, Heart, Play, Salad } from 'lucide-react'
+import { Apple, ArrowLeft, Calculator, Check, ChevronDown, ChevronRight, Dumbbell, Heart, ListOrdered, Play, Salad } from 'lucide-react'
 import { workoutDays, hevyExport } from './data/training'
 import { foods, menu } from './data/nutrition'
 import { bmi, carbsForCalories, dayNutrients, hipThrustProgress, macroCalories, maintenanceRange, mifflin, movingAverage } from './lib/calculations'
@@ -22,7 +22,7 @@ import { useStorage, useStored } from './lib/storage'
 import { AccountGate, AccountPanel, useAccount, useCloudValue } from './lib/account'
 import { addDays, isoDate, parseDate, shortDate, validDate, weekDates } from './lib/dates'
 import type { AppSettings, Backup, CalculatorProfile, Exercise, NavSection, ProgressDraft, ProgressLog, WorkoutDay, WorkoutLog } from './types'
-import type { GuidePosition, SessionClock } from './lib/guide-position'
+import { currentExerciseIndex, type GuidePosition, type SessionClock } from './lib/guide-position'
 import { attendanceEntryValid } from './lib/attendance'
 import TodayReplacement from './TodayReplacement'
 import { TrainingPlanner } from './TrainingPlanner'
@@ -36,7 +36,6 @@ import './daily-simple.css'
 import './home-journey.css'
 import { cardioLabel } from './lib/cardio-options'
 import { TrainingCalendar, AttendanceControl } from './TrainingCalendar'
-export { ProgressScreen } from './ProgressScreen'
 
 const fmt=(n:number,digits=0)=>new Intl.NumberFormat('es-ES',{maximumFractionDigits:digits}).format(n)
 const uid=()=>crypto.randomUUID()
@@ -222,16 +221,17 @@ function focusWorkoutSummary(date:string) {
   })
 }
 
-export function TrainingScreen({date,setDate,notify,reader,bookmark,setReader,finish,pause,resume:resumeClock,updateSet,discard,initialPreview,onDirtyChange}:{
+export function TrainingScreen({date,setDate,notify,reader,bookmark,setReader,finish,pause,resume:resumeClock,updateSet,discard,initialPreview,onDirtyChange,onExerciseHistory}:{
   date:string;setDate:(date:string)=>void;notify:Notify;reader:GuidePosition|null;bookmark:GuidePosition|null
-  setReader:(position:GuidePosition|null)=>void;finish:(date:string,startedAt?:number|null)=>void
+  setReader:(position:GuidePosition|null,expectedStartedAt?:number|null)=>void;finish:(date:string,startedAt?:number|null)=>void
   pause?:(date:string)=>void;resume?:(date:string)=>void;discard?:(date:string,startedAt?:number|null)=>void
   updateSet?:(date:string,startedAt:number,exerciseId:string,entry:SetEntry)=>boolean
-  initialPreview?:GuidePosition|null;onDirtyChange:(dirty:boolean)=>void
+  initialPreview?:GuidePosition|null;onDirtyChange:(dirty:boolean)=>void;onExerciseHistory?:(exercise:Exercise)=>void
 }){
   const account=useAccount(),[editing,setEditing]=useState(false),[removing,setRemoving]=useState(false),[deletedPlan,setDeletedPlan]=useState<TrainingPlan|null>(null)
   useEffect(()=>setDeletedPlan(null),[date,account.session?.user.id])
   const [recentRegistration,setRecentRegistration]=useState<string|null>(null)
+  const [liveEdit,setLiveEdit]=useState<{owner:string;date:string;startedAt:number|null;initial:TrainingPlan;exerciseId?:string}|null>(null)
   const previouslyActiveDate=useRef<string>()
   const [preview,setPreview]=useState<GuidePosition|null>(null)
   const previewRow=useRef<number|null>(null)
@@ -265,8 +265,13 @@ export function TrainingScreen({date,setDate,notify,reader,bookmark,setReader,fi
     }
     previouslyActiveDate.current=active?date:undefined
   },[confirmed,date,bookmark,finish,active])
-  const openGuide=(index=0)=>consult?setPreview({date,index}):setReader({date,index})
-  useEffect(()=>{document.getElementById('fitness-scroll')?.scrollTo(0,0)},[editing,reader?.date,reader?.index,preview?.date,preview?.index])
+  const openGuide=(index=0)=>consult?setPreview({date,index}):setReader({date,index,exerciseId:selected.exercises[index]?.id})
+  const liveEditorOpen=!!liveEdit && liveEdit.date===date && liveEdit.owner===account.session?.user.id &&
+    liveEdit.startedAt===(startedAt??null) && active && !recorded && saved.type==='strength'
+  useEffect(()=>{
+    if(liveEdit&&!liveEditorOpen)setLiveEdit(null)
+  },[liveEdit,liveEditorOpen])
+  useEffect(()=>{document.getElementById('fitness-scroll')?.scrollTo(0,0)},[editing,liveEditorOpen,reader?.date,reader?.index,preview?.date,preview?.index])
   function closeGuide(destination:'summary'|'registration') {
     const fromRow=preview?.date===date?previewRow.current:null
     previewRow.current=null
@@ -280,8 +285,20 @@ export function TrainingScreen({date,setDate,notify,reader,bookmark,setReader,fi
     })
   }
   if(account.session&&account.loading)return <><TrainingCalendar date={date} onChange={setDate}/><section className="card" role="status"><p>Recuperando tu entrenamiento…</p></section></>
+  if(liveEdit && liveEditorOpen)return <AccountGate><TrainingPlanner
+    key={liveEdit.owner+date+liveEdit.startedAt} date={date} initial={liveEdit.initial}
+    onDirtyChange={onDirtyChange} onCancel={()=>{
+      setLiveEdit(null)
+      requestAnimationFrame(()=>document.querySelector<HTMLButtonElement>('.live-edit-exercises')?.focus({preventScroll:true}))
+    }}
+    liveSession={{exerciseId:liveEdit.exerciseId,setLog:bookmark?.setLog,paused:bookmark?.clock?.runningSince===null,onSaved:(plan,exerciseId)=>{
+      const index=currentExerciseIndex({index:bookmark?.index??0,exerciseId},plan.exercises)
+      setReader({date,index,exerciseId:plan.exercises[index]?.exerciseId},liveEdit.startedAt)
+      setLiveEdit(null)
+      notify('Ejercicios actualizados para esta sesión.')
+    }}}/></AccountGate>
   if(editing&&hasPlan)return <>{!account.session&&<button className="text-button" onClick={()=>setEditing(false)}>Volver al resumen</button>}<AccountGate><TrainingPlanner key={`${account.session?.user.id}:${date}`} date={date} initial={saved} onDirtyChange={onDirtyChange} onCancel={()=>setEditing(false)} onSaved={start=>{setEditing(false);if(start)openGuide();notify('Entrenamiento guardado en tu cuenta.')}}/></AccountGate></>
-  const resume = bookmark?.date === date ? Math.min(bookmark.index, Math.max(0, selected.exercises.length-1)) : 0
+  const resume = bookmark?.date===date && hasPlan?currentExerciseIndex(bookmark,saved.exercises):0
   function confirmedRegistration() {
     setRecentRegistration(date)
     focusWorkoutSummary(date)
@@ -309,8 +326,12 @@ export function TrainingScreen({date,setDate,notify,reader,bookmark,setReader,fi
       requestAnimationFrame(()=>document.querySelector<HTMLElement>('.training-overview, .training-calendar button[aria-pressed=true]')?.focus())
     }
   }
-  if(hasPlan && !editing && pickingDate!==date && guide?.date===date)return <SessionView key={date+':'+(viewingPreview?'consulta':bookmark?.clock?.startedAt??'anterior')} day={selected} date={date} index={guide.index}
-    cardio={saved.cardio} notes={saved.notes} preview={viewingPreview} onStep={index=>viewingPreview?setPreview({date,index}):setReader({date,index})}
+  if(hasPlan && !editing && pickingDate!==date && guide?.date===date)return <SessionView key={date+':'+(viewingPreview?'consulta':bookmark?.clock?.startedAt??'anterior')} day={selected} date={date} index={currentExerciseIndex(guide,saved.exercises)}
+    cardio={saved.cardio} notes={saved.notes} preview={viewingPreview} onStep={index=>viewingPreview?setPreview({date,index}):openGuide(index)}
+    onEditExercises={active && !recorded && !viewingPreview && saved.type==='strength' && account.session?()=>setLiveEdit({
+      owner:account.session!.user.id,date,startedAt:startedAt??null,initial:saved,exerciseId:saved.exercises[currentExerciseIndex(guide,saved.exercises)]?.exerciseId
+    }):undefined}
+    onExerciseHistory={onExerciseHistory}
     onSet={startedAt!==undefined&&updateSet?(id,entry)=>updateSet(date,startedAt,id,entry):undefined}
     {...sessionActions}
     onExit={()=>closeGuide('summary')} notify={notify} onRegistered={confirmedRegistration}/>
@@ -345,7 +366,7 @@ export function TrainingScreen({date,setDate,notify,reader,bookmark,setReader,fi
   </>
   return <>
     {active&&<ActiveSessionControls day={selected} date={date} cardioActivity={saved.cardio.activity} notify={notify} onRegistered={confirmedRegistration} {...sessionActions}
-      review={summaryReview} setReview={setSummaryReview} continueWorkout={()=>setReader({date,index:resume})}/>}
+      review={summaryReview} setReview={setSummaryReview} continueWorkout={()=>openGuide(resume)}/>}
     {calendar}
     {!active&&<SavedDayChoice date={date} plan={saved} edit onChoose={kind=>{initialKind.current=kind;setPickingDate(date)}}
       onStart={()=>openGuide()} onDetails={()=>setEditing(true)}/>}
@@ -370,11 +391,11 @@ function NonStrengthGuide({day,cardio}:{day:WorkoutDay;cardio?:{activity:string;
   return day.type==='cardio'?<section className="card cardio-guide"><span className="illustrated-symbol">🚶‍♀️</span><h2>Muévete a un ritmo cómodo</h2><p>{cardio?`Tu selección: ${cardio.minutes} minutos de ${cardioLabel(cardio.activity).toLocaleLowerCase('es')}, ajustados a tus sensaciones.`:'Referencia de la sesión: 25–45 minutos de caminata, bicicleta o elíptica, adaptados a tu recuperación.'}</p><ul><li>Empieza suave y aumenta gradualmente.</li><li>Un ritmo moderado permite hablar sin quedarte sin aire.</li><li>Termina bajando el ritmo.</li></ul><div className="goal-callout"><strong>Objetivo de hoy</strong><p>Actividad cardiovascular y recuperación.{day.day===3?' El miércoles es exclusivamente de cardio':''}</p></div></section>:<section className="card cardio-guide"><span className="illustrated-symbol">🌿</span><h2>Recuperar también es avanzar</h2><p>Descansar, caminar si te apetece o hacer movilidad suave. Sin fuerza programada ni un objetivo rígido de pasos.</p></section>
 }
 
-function SessionView({day,date,index,cardio,notes,preview,clock,pause,resume,discard,pendingSave,setLog,onSet,onStep,onExit,notify,onRegistered}:{
+function SessionView({day,date,index,cardio,notes,preview,clock,pause,resume,discard,pendingSave,setLog,onSet,onStep,onExit,onEditExercises,onExerciseHistory,notify,onRegistered}:{
   day:WorkoutDay;date:string;index:number;cardio?:{activity:string;minutes:number};notes:string;preview:boolean
   clock?:SessionClock;pause:()=>void;resume:()=>void;discard:()=>void;pendingSave:boolean
   setLog?:SetLog;onSet?:(exerciseId:string,entry:SetEntry)=>boolean
-  onStep:(index:number)=>void;onExit:()=>void;notify:Notify;onRegistered:()=>void
+  onStep:(index:number)=>void;onExit:()=>void;onEditExercises?:()=>void;onExerciseHistory?:(exercise:Exercise)=>void;notify:Notify;onRegistered:()=>void
 }) {
   const count=day.exercises.length
   const step=Math.max(0,Math.min(index,count-1))
@@ -414,7 +435,7 @@ function SessionView({day,date,index,cardio,notes,preview,clock,pause,resume,dis
       }
     }}>
       <div className="training-session-nav">
-        {preview?<button className="text-button" onClick={onExit}><ArrowLeft size={16}/>Volver a la rutina</button>:<span>{day.title}</span>}
+        {preview?<button className="text-button" onClick={onExit}><ArrowLeft size={16}/>Volver a la rutina</button>:onEditExercises?<button type="button" className="live-edit-exercises" onClick={onEditExercises}><ListOrdered size={17} aria-hidden="true"/>Editar ejercicios</button>:<span>{day.title}</span>}
         {count>1?<button className="session-index-toggle" ref={indexButton} aria-expanded={indexOpen} aria-controls="session-exercise-index"
           aria-label={`${indexOpen?'Ocultar':'Ver'} ejercicios. Ejercicio ${step+1} de ${count}`} onClick={event=>{
             event.currentTarget.focus({preventScroll:true})
@@ -436,13 +457,10 @@ function SessionView({day,date,index,cardio,notes,preview,clock,pause,resume,dis
       {count>1&&<div className="session-position-track" aria-hidden="true"><i style={{transform:`scaleX(${(step+1)/count})`}}/></div>}
       <ExerciseGuide exercise={exercise}>{!preview&&day.type==='strength'&&onSet&&
         <ExerciseSetLog key={'sets:'+exercise.id} exercise={exercise} previous={previous} sets={setLog?.[exercise.id]??[]} disabled={pendingSave}
-          onChange={entry=>onSet(exercise.id,entry)}/>}</ExerciseGuide>
+          onChange={entry=>onSet(exercise.id,entry)} onHistory={onExerciseHistory?()=>onExerciseHistory(exercise):undefined}/>}</ExerciseGuide>
       <MachineSettings exerciseId={exercise.hevyId}/>
       {!preview&&<TodayReplacement date={date} exercise={exercise} index={step}/>}
-      {!preview&&exercise.rest[1]>0&&<details key={date+':'+step+':'+exercise.id} className="session-details">
-        <summary>Medir el descanso</summary>
-        <RestTimer seconds={exercise.rest[1]}/>
-      </details>}
+      {!preview&&exercise.rest[1]>0&&<RestTimer key={exercise.id} seconds={exercise.rest[1]} compact/>}
       {step<count-1?
         <button className="primary full training-session-next" onClick={event=>move(1,event)}>
           <span><small>Siguiente ejercicio</small><strong>{day.exercises[step+1].name}</strong></span><ChevronRight size={19} aria-hidden="true"/>

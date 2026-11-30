@@ -40,3 +40,20 @@ describe('pares de discos realmente disponibles',()=>{
     expect(latestHipMark({progressDraft:entries.progressDraft})).toBeUndefined()
   })
 })
+
+it('prepara la serie de mayor carga de la última sesión con barra y descarta máquina, variantes y borradores', () => {
+  const session=(date:string,hevyId:string,kg:number,reps:number)=>({date,title:'Sintético',type:'strength',completedAt:date+'T12:00:00Z',exerciseNames:['Hip thrust'],performedSets:[{exerciseIndex:0,hevyId,unit:'reps',sets:[{number:1,kg,amount:reps},{number:2,kg:kg-10,amount:15}]}]})
+  const manual={id:'manual',date:'2026-11-30',hipThrustKg:95,notes:''}
+  const entries={
+    'attendance:2026-11-30': session('2026-11-30','D57C2EC7',45,7),
+    'attendance:2026-11-27': session('2026-11-27','D57C2EC7',72,3),
+    'attendance:2026-12-01': session('2026-12-01','1234ABCD',100,8),
+    'attendance:2026-12-03': session('2026-12-03','D57C2EC7',110,3),
+    'progress:manual': manual,
+    'training:2026-12-01': session('2026-12-01','D57C2EC7',120,12),
+  }
+  expect(latestHipMark(entries,'2026-12-01')).toMatchObject({source:'barbell',date:'2026-11-30',hipThrustKg:45,hipThrustReps:7})
+  const machine={'attendance:2026-12-01':entries['attendance:2026-12-01']}
+  expect(latestHipMark(machine,'2026-12-01')).toBeUndefined()
+  expect(latestHipMark({...machine,'progress:manual':manual},'2026-12-01')).toMatchObject({source:'manual',hipThrustKg:95})
+})

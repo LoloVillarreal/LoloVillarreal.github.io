@@ -69,7 +69,7 @@ it('muestra lo anotado bajo cada nombre y conserva los huecos y la marca de sust
   expect(squat.getByText('12,5 kg · 8 reps')).toBeTruthy()
   expect(squat.getByText('0 kg')).toBeTruthy()
   expect(squat.queryByText('Serie 2')).toBeNull()
-  expect(screen.getByText('Sustituido durante la sesión').closest('li')?.textContent).toContain('Sentadilla')
+  expect(screen.getByText('Retirado de la rutina durante la sesión').closest('li')?.textContent).toContain('Sentadilla')
   expect(screen.getByText('Sin series anotadas').closest('li')?.textContent).toContain('Remo')
   expect(screen.getByText('40 s por lado')).toBeTruthy()
   expect(screen.getByText('20 m')).toBeTruthy()
@@ -139,4 +139,33 @@ it('permite copiar una serie adicional de la sesión anterior y añadir el prime
   fireEvent.click(screen.getByRole('button',{name:'Añadir serie'}))
   await waitFor(()=>expect(document.activeElement).toBe(screen.getByLabelText('Peso en kg, serie 3')))
   expect(screen.getAllByRole('rowheader').map(cell=>cell.textContent)).toEqual(['1','2','3','50'])
+})
+
+
+it.each([['E9E4089F','Ayuda'],['023943F1','Lastre']])('distingue la carga de %s al anotarla, copiarla y verla en el calendario',(hevyId,label)=>{
+  const move={...exercise,hevyId,sets:1}
+  render(<><ExerciseSetLog exercise={move} sets={[]} onChange={vi.fn()} previous={{date:day.date,sets:[{number:1,kg:15}]}}/>
+    <WorkoutSummary entry={{...day,exerciseNames:[move.name],performedSets:[{exerciseIndex:0,unit:'reps',hevyId,sets:[{number:1,kg:15}]}]}}/></>)
+  expect(screen.getByRole('columnheader',{name:label+' (kg)'})).toBeTruthy()
+  expect(screen.getByRole('textbox',{name:label+' en kg, serie 1'})).toBeTruthy()
+  expect(screen.getByRole('button',{name:'Copiar serie 1, 15 kg de '+label.toLowerCase()})).toBeTruthy()
+  expect(within(screen.getByLabelText('Series anotadas de '+move.name)).getByText('15 kg de '+label.toLowerCase())).toBeTruthy()
+})
+
+it('avanza de peso a repeticiones y a la siguiente serie con el teclado', () => {
+  render(<ExerciseSetLog exercise={{...exercise,sets:2}} sets={[]} onChange={vi.fn()}/>)
+  const fields=screen.getAllByRole('textbox') as HTMLInputElement[]
+  fields[0].focus()
+  fireEvent.keyDown(fields[0],{key:'Enter'})
+  expect(document.activeElement).toBe(fields[1])
+  fireEvent.change(fields[1],{target:{value:'no'}})
+  fireEvent.keyDown(fields[1],{key:'Enter'})
+  expect(document.activeElement).toBe(fields[1])
+  fireEvent.change(fields[1],{target:{value:'8'}})
+  fireEvent.keyDown(fields[1],{key:'Enter'})
+  expect(document.activeElement).toBe(fields[2])
+  fireEvent.keyDown(fields[2],{key:'Enter'})
+  expect(fields[3].getAttribute('enterkeyhint')).toBe('done')
+  fireEvent.keyDown(fields[3],{key:'Enter'})
+  expect(document.activeElement).toBe(document.body)
 })

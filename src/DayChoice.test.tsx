@@ -4,7 +4,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { DayChoice } from './DayChoice'
 import { TrainingScreen } from './screens'
-import { trainingEntryValid, type TrainingPlan } from './lib/training-plan'
+import { workoutDays } from './data/training'
+import { planFromRoutine, trainingEntryValid, type TrainingPlan } from './lib/training-plan'
 
 const account=vi.hoisted(()=>({
   values:{} as Record<string,unknown>, session:{user:{id:'synthetic'}}, complete:true,
@@ -25,7 +26,7 @@ beforeEach(()=>{
   account.flush.mockReset().mockResolvedValue(undefined)
   Object.defineProperty(navigator,'onLine',{value:true,configurable:true})
 })
-afterEach(()=>{cleanup();vi.restoreAllMocks()})
+afterEach(()=>{cleanup();vi.restoreAllMocks();vi.useRealTimers()})
 const mount=(date:string,onSaved=vi.fn())=>render(<DayChoice date={date} onBegin={()=>{}} onSaved={onSaved}/>)
 
 it('el miércoles ofrece cardio y descanso sin elegir actividad ni tiempo y guarda solo tras confirmación',async()=>{
@@ -249,4 +250,61 @@ it('busca por nombre español sin tildes y conserva el identificador de la activ
   expect(account.set).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('button',{name:'Guardar mi elección'}))
   await waitFor(()=>expect(account.values['training:2026-11-09']).toMatchObject({title:'Natación',cardio:{activity:'Swimming',minutes:27}}))
+})
+
+
+it('permite copiar y revisar hasta tres rutinas confirmadas y distintas, más recientes primero',async()=>{
+  vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(new Date('2026-11-17T12:00:00'))
+  const date='2026-11-17'
+  const source={...planFromRoutine(workoutDays[0]),title:'Rutina de piernas',notes:'Nota privada exclusiva de ayer'}
+  const other={...planFromRoutine(workoutDays[1]),title:'Tren superior de prueba'}
+  const third={...planFromRoutine(workoutDays[3]),title:'Sesión de cuádriceps'}
+  const fourth={...planFromRoutine(workoutDays[4]),title:'Demasiado antigua'}
+  const records={
+    'training:2026-11-16':source,'training:2026-11-15':{...source,title:'Duplicada con otro nombre'},
+    'training:2026-11-13':other,'training:2026-11-12':third,'training:2026-11-10':fourth,'training:2099-01-01':fourth,
+    'attendance:2026-11-16':{date:'2026-11-16',type:'strength',title:'Registro',completedAt:'2026-11-16T12:00:00Z',
+      exerciseNames:['Hip thrust con barra'],performedSets:[{exerciseIndex:0,unit:'reps',sets:[{number:1,kg:47,amount:8}]}]}
+  }
+  account.confirmedValues=records;account.values={...records,'training:2026-11-14':{...fourth,title:'Pendiente de confirmar'}}
+  const saved=vi.fn()
+  mount(date,saved)
+  const click=(name:string)=>fireEvent.click(screen.getByRole('button',{name}))
+  click('Fuerza')
+  expect(screen.queryByRole('button',{name:/Rutina de piernas/})).toBeNull()
+  click('Mis rutinas recientes')
+  const rows=Array.from(document.querySelectorAll<HTMLButtonElement>('#recent-routines-list button'))
+  expect(rows.map(row=>row.querySelector('strong')?.textContent)).toEqual([source.title,other.title,third.title])
+  fireEvent.click(rows[0])
+  expect(screen.getByRole('heading',{name:source.title})).toBeTruthy()
+  expect(screen.queryByRole('dialog',{name:'Elegir ejercicios'})).toBeNull()
+  expect(screen.queryByDisplayValue(source.notes)).toBeNull()
+  expect(account.set).not.toHaveBeenCalled()
+  click('Cerrar')
+  expect(account.values['training:'+date]).toBeUndefined()
+  fireEvent.click(screen.getByRole('button',{name:/^Rutina de piernas/}))
+  click('Ajustar Hip thrust con barra');click('Bajar Hip thrust con barra')
+  click('Guardar mi rutina')
+  await waitFor(()=>expect(saved).toHaveBeenCalledWith(false))
+  const copy=account.values['training:'+date] as TrainingPlan
+  expect(copy.notes).toBe('')
+  expect(copy.exercises[0]).toEqual(source.exercises[1])
+  expect(Object.keys(copy).sort()).toEqual(['cardio','exercises','notes','title','type'])
+  expect(source.exercises[0].exerciseId).toBe('hip-thrust')
+  expect(account.values['training:2026-11-16']).toBe(source)
+  expect(account.values['attendance:'+date]).toBeUndefined()
+})
+
+it('solo sugiere rutinas anteriores a la fecha elegida y a hoy, y el miércoles no ofrece fuerza',()=>{
+  vi.useFakeTimers({toFake:['Date']})
+  try{
+    vi.setSystemTime(new Date('2026-11-09T12:00:00'))
+    account.confirmedValues={'training:2026-11-10':planFromRoutine(workoutDays[0])}
+    const view=mount('2026-11-12')
+    fireEvent.click(screen.getByRole('button',{name:'Fuerza'}))
+    expect(screen.queryByRole('button',{name:'Mis rutinas recientes'})).toBeNull()
+    view.unmount()
+    mount('2026-11-11')
+    expect(screen.queryByRole('button',{name:'Fuerza'})).toBeNull()
+  }finally{vi.useRealTimers()}
 })
