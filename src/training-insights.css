@@ -1,26 +1,30 @@
 .training-insights { grid-column: 1 / -1; min-width: 0; }
-.training-insights header, .insight-toolbar, .insight-frequency figcaption, .insight-trend-chart figcaption, .insight-axis { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.training-insights header h2 { margin: 0; font-size: clamp(1.25rem, 3.8vw, 1.65rem); }
-.training-insights header button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 2px 0 2px 6px; font-size: .82rem; }
+.training-insights > header, .insight-toolbar, .insight-frequency figcaption { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.training-insights > header { flex-wrap: wrap; align-items: flex-start; }
+.training-insights > header > div:first-child { flex: 1 1 115px; min-width: 0; }
+.training-insights header h2 { margin: 0; font-size: 1rem; }
+.training-insights .insight-range { margin: 4px 0 0; font-size: .78rem; }
+.insight-head-actions { display: grid; align-items: start; gap: 0; }
+.insight-head-actions button { display: inline-flex; justify-content: center; align-items: center; gap: 5px; min-height: 44px; padding: 4px 10px; font-size: .82rem; }
+.insight-head-actions svg { flex: none; }
 .insight-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 4px; margin: 12px 0 6px; border-radius: 17px; background: var(--surface2); }
 .insight-tabs button, .insight-periods button, .insight-metrics button { display: flex; align-items: center; justify-content: center; gap: 7px; padding: 4px 10px; min-height: 44px; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: .86rem; font-weight: 650; box-shadow: none; }
 .insight-tabs button { border-radius: 13px; }
 .insight-tabs button[aria-pressed=true] { color: var(--text); background: var(--surface); box-shadow: 0 1px 5px #15291c17; }
 .insight-toolbar { flex-wrap: wrap; border-bottom: 1px solid var(--line); padding-bottom: 6px; }
-.insight-toolbar > small, .insight-axis, .insight-pair small, .insight-history small { color: var(--muted); font-size: .76rem; }
+.insight-toolbar > small, .insight-pair small, .insight-history small { color: var(--muted); font-size: .76rem; }
 .insight-toolbar > small { white-space: nowrap; }
 .insight-periods, .insight-metrics { display: flex; align-items: center; gap: 2px; }
 .insight-periods button { position: relative; font-size: .78rem; }
 .insight-periods button[aria-pressed=true] { color: var(--olive); }
 .insight-periods button[aria-pressed=true]::after { position: absolute; content: ''; height: 3px; border-radius: 3px; background: var(--olive); bottom: 3px; inset-inline: 9px; }
 .training-insights :is(button, summary, select):focus-visible { outline: 2px solid var(--olive); outline-offset: 2px; }
-.insight-hero { margin: 18px 0; }
 .training-insights .insight-value { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin: 3px 0; color: var(--text); font-size: clamp(2.4rem, 7vw, 3.3rem); font-variant-numeric: tabular-nums; font-weight: 730; letter-spacing: -.055em; line-height: 1.08; }
 .insight-value span { font-size: 1rem; font-weight: 620; letter-spacing: -.02em; }
 .training-insights .insight-note, .training-insights .insight-empty { color: var(--muted); font-size: .82rem; line-height: 1.5; margin: 6px 0 0; }
 .training-insights .insight-empty { padding-block: 14px; }
-.insight-frequency, .insight-trend-chart { margin: 16px 0 0; }
-.insight-frequency figcaption, .insight-trend-chart figcaption { flex-wrap: wrap; font-size: .8rem; font-weight: 640; }
+.insight-frequency { margin: 16px 0 0; }
+.insight-frequency figcaption { flex-wrap: wrap; font-size: .8rem; font-weight: 640; }
 .insight-frequency figcaption span { display: flex; gap: 5px; align-items: center; color: var(--muted); font-size: .74rem; font-weight: 500; }
 .insight-frequency figcaption i { display: inline-block; height: 9px; width: 9px; border-radius: 3px; background: var(--olive); }
 .insight-frequency figcaption i + i { margin-left: 6px; background: var(--coral); }
@@ -46,16 +50,14 @@
 .insight-history li :is(b, small) { display: block; }
 .insight-history li svg { flex: none; color: var(--muted); }
 .insight-exercise { display: flex; flex-direction: column; gap: 4px; margin: 14px 0 5px; font-size: .8rem; color: var(--muted); }
-.insight-exercise select { width: 100%; min-height: 46px; color: var(--text); font-size: 1rem; }
+.insight-select { display: block; position: relative; }
+.insight-exercise .insight-select select { appearance: none; -webkit-appearance: none; display: block; width: 100%; min-height: 46px; padding-inline: 12px 38px; color: var(--text); font-size: 1rem; }
+.insight-select > svg { position: absolute; inset-inline-end: 12px; top: 50%; transform: translateY(-50%); pointer-events: none; }
 .insight-metrics { gap: 5px; flex-wrap: wrap; }
 .insight-metrics button { border-radius: 10px; font-size: .79rem; }
 .insight-metrics button[aria-pressed=true] { background: var(--surface2); color: var(--text); }
 .insight-trend { margin-top: 16px; }
 .insight-trend h3 { margin: 0; font-size: .85rem; font-weight: 620; color: var(--muted); }
-.insight-trend-chart figcaption { color: var(--muted); }
-.insight-trend-chart strong { color: var(--text); }
-.insight-plot { display: block; width: 100%; height: 64px; margin: 8px 2px 4px; border-bottom: 1px solid var(--line); background: repeating-linear-gradient(to top, transparent 0, transparent calc(50% - 1px), var(--line) 50%); }
-.insight-plot path { fill: none; stroke: var(--olive); stroke-linecap: round; stroke-width: 3px; }
 @media (prefers-reduced-motion: no-preference) {
   .insight-view { animation: insight-appear 160ms ease-out; }
   @keyframes insight-appear { from { opacity: .7; transform: translateY(3px); } to { opacity: 1; transform: translateY(0); } }
@@ -70,7 +72,6 @@
 .insight-no-series .text-button { padding-inline: 0; min-height: 44px; }
 .hip-sources { margin-block: 8px; }
 
-.training-insights > header { flex-wrap:wrap; }
 @media (max-width:519px) {
   .training-insights .insight-tabs { display:flex; flex-wrap:wrap; }
   .training-insights .insight-tabs button { flex:1 1 0; min-width:min-content; }

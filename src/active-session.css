@@ -54,30 +54,31 @@
   .live-session-time > div > span svg { display: none; }
 }
 .live-session-panel--compact {
-  padding:0 clamp(10px,3vw,16px) 7px;
+  margin-bottom:8px;
+  padding:4px clamp(4px,1.8vw,10px);
   border-radius:16px;
 }
-.live-compact-head { min-width:0; }
-.live-compact-head .live-session-state { font-size:.78rem; }
-.live-compact-head .live-session-state > span { width:7px; height:7px; }
-.live-compact-head .live-minimize { min-height:44px; padding:0; color:var(--hero-kicker); font-size:.76rem; }
-.live-controls-line { display:flex; flex-wrap:wrap; align-items:center; gap:4px; }
-.live-compact-clock { flex:1 0 auto; padding-inline-end:4px; }
+.live-controls-line { display:flex; flex-wrap:wrap; align-items:center; gap:2px; }
+.live-compact-clock { flex:1 0 auto; padding-inline:4px; }
+.live-compact-clock small { display:block; font-size:.67rem; font-weight:650; line-height:1.15; color:var(--hero-kicker); }
 .live-compact-clock strong {
-  display:block; font-size:clamp(1.3rem,5.6vw,1.8rem); line-height:1; letter-spacing:-.04em;
+  display:block; font-size:clamp(1.05rem,4.7vw,1.6rem); line-height:1.14; letter-spacing:-.035em;
   font-variant-numeric:tabular-nums;
 }
-.live-controls-line .secondary,.live-controls-line .live-options {
+.live-controls-line :is(.secondary,.live-options,.live-minimize) {
   display:inline-flex; gap:5px; align-items:center; justify-content:center;
-  min-height:44px; min-width:44px; padding:4px 8px; border:1px solid var(--hero-line);
+  min-height:44px; min-width:44px; padding:4px 6px; border:1px solid var(--hero-line);
   border-radius:12px; box-shadow:none; background:transparent; color:inherit; font-size:.8rem;
 }
-.live-controls-line .live-options { background:none; border-color:transparent; padding:0; }
+.live-controls-line :is(.live-options,.live-minimize) { border-color:transparent; padding:0; }
 .live-extra { margin-top:5px; border-top:1px solid var(--hero-line); }
 .live-extra[hidden] { display:none; }
 .live-extra button { padding-inline:0; }
 @media(max-width:450px){
   .live-controls-line .live-pause span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+}
+@media(max-width:359px){
+  .live-controls-line button[aria-haspopup=dialog] > svg { display:none; }
 }
 
 .session-recovery details { border-top:1px solid var(--line); padding:.75rem 0; }

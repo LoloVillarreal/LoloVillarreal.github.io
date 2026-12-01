@@ -11,7 +11,7 @@ type WeightTools={calculator:ReactElement; hipMark?:LatestHipMark; prepareHip?:(
 const WeightCalculator = createContext<WeightTools | null>(null)
 export const ExerciseWeightProvider = WeightCalculator.Provider
 
-export function ExerciseWeightButton({ exerciseName, hevyId }: { exerciseName: string; hevyId: string }) {
+export function ExerciseWeightButton({ exerciseName, hevyId, compact=false }: { exerciseName: string; hevyId: string; compact?:boolean }) {
   const tools = useContext(WeightCalculator)
   const [open, setOpen] = useState(false)
   const trigger = useRef<HTMLButtonElement|null>(null)
@@ -46,7 +46,7 @@ export function ExerciseWeightButton({ exerciseName, hevyId }: { exerciseName: s
       <button type="button" className="exercise-weight-open" aria-haspopup="dialog" onClick={e=>openCalculator(e.currentTarget)}>
         <Calculator size={17} aria-hidden="true"/> Calcular peso
       </button>
-      {last?.hipThrustKg!==undefined&&<button type="button" className="exercise-last-load" aria-label="Usar este peso"
+      {!compact&&last?.hipThrustKg!==undefined&&<button type="button" className="exercise-last-load" aria-label="Usar este peso"
         aria-describedby={lastMarkId} aria-haspopup="dialog" onClick={e=>openCalculator(e.currentTarget,last.hipThrustKg)}>
         <span className="last-load-copy" id={lastMarkId}><small>{last.source==='barbell'?'Última sesión con barra':'Última marca manual'}<span className="last-load-detail"> · <time dateTime={last.date}>{new Intl.DateTimeFormat('es-ES',{day:'numeric',month:'short',year:'numeric'}).format(parseDate(last.date))}</time></span></small>
           <strong>{weightFormat.format(last.hipThrustKg)} kg<span className="last-load-detail">{last.hipThrustReps!==undefined?` × ${last.hipThrustReps} reps`:''}{last.source==='barbell'&&<small> · máx. del día</small>}</span></strong></span>
@@ -67,6 +67,10 @@ export function ExerciseWeightButton({ exerciseName, hevyId }: { exerciseName: s
         </header>
         <div className="exercise-weight-body">
           <p className="exercise-weight-name" id={exerciseId}>{exerciseName}</p>
+          {compact&&last?.hipThrustKg!==undefined&&<button type="button" className="text-button exercise-use-load"
+            onClick={()=>tools.prepareHip?.(last.hipThrustKg)}>
+            Usar {weightFormat.format(last.hipThrustKg)} kg {last.source==='barbell'?'de la última sesión':'de la última marca'}
+          </button>}
           {tools.calculator}
         </div>
       </dialog>, document.body

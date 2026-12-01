@@ -1,0 +1,18 @@
+.theme-dialog {
+  width: min(390px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: clamp(14px, 4vw, 22px);
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+}
+.theme-dialog::backdrop { background: #101c2255; }
+.theme-dialog-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; }
+.theme-dialog-header h2 { margin: 0; font-size: 1.15rem; }
+.theme-dialog .theme-options { margin-block: 0; }
+.theme-dialog .theme-option, .settings-appearance .theme-option { padding: 7px; justify-items: center; gap: 5px; }
+.theme-dialog .theme-option strong, .settings-appearance .theme-option strong { text-align: center; font-size: .82rem; line-height: 1.25; }
+.theme-dialog .theme-sample, .settings-appearance .theme-sample { width: 100%; height: clamp(23px, 8vw, 42px); min-height: 0; }
+.theme-dialog .theme-sample i, .settings-appearance .theme-sample i { height: 4px; }
+.theme-dialog .theme-sample i:last-child, .settings-appearance .theme-sample i:last-child { display: none; }

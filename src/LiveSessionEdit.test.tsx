@@ -89,7 +89,7 @@ it('sustituye, añade y quita del día, y el recibo mantiene las series del ejer
   click('Ajustar '+hip.name);click('Cambiar ejercicio')
   const dialog=within(screen.getByRole('dialog',{name:'Cambiar '+hip.name}))
   fireEvent.change(dialog.getByRole('searchbox'),{target:{value:rdl.name}})
-  expect((dialog.getByRole('button',{name:'Usar '+rdl.name}) as HTMLButtonElement).disabled).toBe(true)
+  expect((dialog.getByRole('button',{name:'En rutina: '+rdl.name}) as HTMLButtonElement).disabled).toBe(true)
   fireEvent.change(dialog.getByRole('searchbox'),{target:{value:plank.name}})
   fireEvent.click(dialog.getByRole('button',{name:'Usar '+plank.name}))
   click('Ajustar '+rdl.name);click('Quitar ejercicio')
@@ -107,10 +107,12 @@ it('sustituye, añade y quita del día, y el recibo mantiene las series del ejer
   expect(entry.performedSets).toMatchObject([{exerciseIndex:2,hevyId:hip.hevyId,replaced:true,sets:[{number:1,amount:9}]}])
 })
 
-it('permite descartar, bloquea una lista vacía y conserva el borrador ante un cambio concurrente',async()=>{
+it('muestra el guardado al editar, bloquea una lista vacía y conserva el borrador ante un cambio concurrente',async()=>{
   begin()
   const original=plan(),clock=bookmark().clock
-  click('Editar ejercicios');click('Ajustar '+hip.name);click('Quitar ejercicio')
+  click('Editar ejercicios')
+  expect(screen.queryByRole('button',{name:'Guardar y volver al entrenamiento'})).toBeNull()
+  click('Ajustar '+hip.name);click('Quitar ejercicio')
   click('Ajustar '+rdl.name);click('Quitar ejercicio')
   expect((button('Guardar y volver al entrenamiento') as HTMLButtonElement).disabled).toBe(true)
   const confirm=vi.spyOn(window,'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)

@@ -8,23 +8,35 @@ export function RestTimer({ seconds, compact = false, workout }: { seconds: numb
   const action = running ? 'Pausar' : paused ? 'Continuar' : finished ? 'Repetir' : 'Empezar'
   const state = finished ? 'Descanso terminado' : paused ? 'En pausa' : running ? 'En marcha' : 'Listo para empezar'
   const toggle = () => running ? pauseRest() : startRest(paused ? remaining : seconds,workout)
-  return <section aria-label="Descanso entre series" className={'card rest-timer' + (compact ? ' rest-timer--compact' : '')}>
+  const time = <strong role="timer" aria-label="Tiempo de descanso" aria-live="off">
+    {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, '0')}
+  </strong>
+  const icon = running ? <Pause size={16} aria-hidden="true"/> : <Play size={16} aria-hidden="true"/>
+  const extend = active && <button type="button" className="rest-extend" disabled={remaining >= maxRestSeconds}
+    aria-label="Añadir 15 segundos al descanso" onClick={extendRest}>+15 s</button>
+  const restart = <button type="button" className="icon-button" aria-label="Reiniciar descanso" onClick={resetRest}>
+    <RotateCcw size={17} aria-hidden="true"/></button>
+  if(compact)return <section aria-label="Descanso entre series" className="rest-timer rest-timer--compact">
+    <div className="button-row rest-actions">
+      <button type="button" className="rest-toggle" aria-label={action+' descanso'} disabled={seconds===0} data-running={running||undefined} onClick={toggle}>
+        {icon}<span>Descanso</span>{time}
+      </button>
+      {extend}
+      {(active||finished)&&restart}
+    </div>
+    <p role="status" className={finished||paused?'rest-status':'sr-only'}>{state}</p>
+  </section>
+  return <section aria-label="Descanso entre series" className="card rest-timer">
     <div className="rest-readout">
-      <p className="eyebrow"><Timer size={15} aria-hidden="true"/>{compact ? 'Descanso' : 'Descanso orientativo'}</p>
-      <strong role="timer" aria-label="Tiempo de descanso" aria-live="off">
-        {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, '0')}
-      </strong>
-      <p role="status" className={compact && !finished && !paused ? 'sr-only' : undefined}>{state}</p>
+      <p className="eyebrow"><Timer size={15} aria-hidden="true"/>Descanso orientativo</p>
+      {time}
+      <p role="status">{state}</p>
     </div>
     <div className="button-row rest-actions">
       <button type="button" className="primary" aria-label={action + ' descanso'} disabled={seconds === 0} onClick={toggle}>
-        {running ? <Pause size={16} aria-hidden="true"/> : <Play size={16} aria-hidden="true"/>}
-        {compact ? action : action + ' descanso'}
+        {icon}{action} descanso
       </button>
-      {active && <button type="button" className="rest-extend" disabled={remaining >= maxRestSeconds}
-        aria-label="Añadir 15 segundos al descanso" onClick={extendRest}>+15 s</button>}
-      {(!compact || active || finished) && <button type="button" className="icon-button" aria-label="Reiniciar descanso" onClick={resetRest}>
-        <RotateCcw size={17} aria-hidden="true"/></button>}
+      {extend}{restart}
     </div>
   </section>
 }

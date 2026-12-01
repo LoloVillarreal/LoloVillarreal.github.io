@@ -1,7 +1,7 @@
 import { weightFormat as number } from './lib/weight-format'
 import { useMemo, useRef, useState, type CSSProperties, type Dispatch, type SetStateAction } from 'react'
 import { flushSync } from 'react-dom'
-import { Check, ChevronDown, Minus, Plus, SlidersHorizontal, X } from 'lucide-react'
+import { Check, ChevronDown, Minus, Plus, RotateCcw, SlidersHorizontal, X } from 'lucide-react'
 import BarbellDrawing from './BarbellDrawing'
 import { barbells } from './data/barbells'
 import { platesPerSide, plateWeights, type BarSetup } from './lib/gym-tools'
@@ -19,15 +19,15 @@ function readKg(text:string,maximumDecimals=2) {
   return /^(?:\d+(?:\.\d*)?|\.\d+)$/.test(raw)&&(raw.split('.')[1]?.length??0)<=maximumDecimals&&Number.isSafeInteger(Math.round(value*100)) ? value : null
 }
 
-export default function BarbellCalculator({setup,setSetup,showPlatesByTarget=false,gym}:{
-  setup:BarSetup;setSetup:Dispatch<SetStateAction<BarSetup>>;showPlatesByTarget?:boolean;gym?:GymSettings
+export default function BarbellCalculator({setup,setSetup,gym}:{
+  setup:BarSetup;setSetup:Dispatch<SetStateAction<BarSetup>>;gym?:GymSettings
 }) {
   const bar=barbells.find(item=>item.id===setup.barId) ?? barbells[0]
   const weightText=setup.barWeights[bar.id] ?? (bar.kg===null?'':number.format(bar.kg))
   const barKg=readKg(weightText)
   const limit=gym?.saved?.pairs
   const targetKg=readKg(setup.target,12)
-  const auto=useMemo(()=>targetKg!==null&&barKg!==null?platesPerSide(Math.max(targetKg,barKg),barKg,limit):null,[targetKg,barKg,limit])
+  const auto=useMemo(()=>!setup.manual&&targetKg!==null&&barKg!==null?platesPerSide(Math.max(targetKg,barKg),barKg,limit):null,[setup.manual,targetKg,barKg,limit])
   const counts:Record<number,number>=auto?Object.fromEntries(auto.plates.map(({weight,count})=>[weight,count]))
     :Object.fromEntries(plateWeights.map(w=>[w,Math.min(setup.counts[w]??0,limit?.[w]??Infinity)]))
   const plates=plateWeights.map(weight=>({weight,count:counts[weight]??0,color:colors[weight]}))
@@ -38,7 +38,7 @@ export default function BarbellCalculator({setup,setSetup,showPlatesByTarget=fal
   const selector=useRef<HTMLDialogElement>(null),trigger=useRef<HTMLButtonElement>(null)
   const input=useRef<HTMLInputElement>(null),requestWeight=useRef(false)
   const hasTarget=setup.target.trim()!==''
-  const approximate=total!==null && targetKg!==null && total+1e-8<targetKg
+  const approximate=!setup.manual && total!==null && targetKg!==null && total+1e-8<targetKg
   let targetHint=''
   if(hasTarget) {
     if(targetKg===null)targetHint='Revisa los kg'
@@ -47,7 +47,7 @@ export default function BarbellCalculator({setup,setSetup,showPlatesByTarget=fal
   }
 
   function changePlate(weight:number,change:1|-1) {
-    setSetup(s=>({...s,target:'',counts:{...counts,[weight]:Math.max(0,Math.min(limit?.[weight]??Infinity,(counts[weight]??0)+change))}}))
+    setSetup(s=>({...s,manual:true,counts:{...counts,[weight]:Math.max(0,Math.min(limit?.[weight]??Infinity,(counts[weight]??0)+change))}}))
   }
   function selectBar(id:string,mass:number|null) {
     requestWeight.current=mass===null
@@ -57,13 +57,13 @@ export default function BarbellCalculator({setup,setSetup,showPlatesByTarget=fal
   }
   return <div className="bar-workbench">
     {gym&&!gym.loaded&&<p className="gym-stock-unavailable" role="status">Tu inventario aún no está disponible. El cálculo usa los discos del catálogo.</p>}
-    <div className="bar-target">
+    <div className="bar-goal"><div className="bar-target">
       <input aria-label="Peso objetivo total con barra (kg)" placeholder="Peso objetivo" inputMode="decimal" enterKeyHint="done"
         aria-invalid={hasTarget && (targetKg===null || (barKg!==null && targetKg<barKg))}
         aria-describedby="bar-target-hint"
         value={setup.target} onFocus={event=>event.currentTarget.select()}
         onKeyDown={event=>{if(event.key==='Enter')event.currentTarget.blur()}}
-        onChange={event=>{const target=event.target.value;setSetup(s=>({...s,target,counts}))}}/>
+        onChange={event=>{const target=event.target.value;setSetup(s=>({...s,target,counts,manual:false}))}}/>
       <span className="bar-target-unit" aria-hidden="true">kg</span>
       <span id="bar-target-hint" role="status" aria-atomic="true">{approximate&&<span className="sr-only">Peso aproximado: </span>}{targetHint}</span>
       {targetKg!==null && barKg===null && <button type="button" onClick={()=>{
@@ -71,10 +71,10 @@ export default function BarbellCalculator({setup,setSetup,showPlatesByTarget=fal
         input.current?.focus()
       }}>Indicar peso de la barra</button>}
     </div>
-    {showPlatesByTarget && targetKg!==null && barKg!==null && targetKg>=barKg &&
-      <p className="exercise-plate-answer"><strong>Por lado</strong>{loaded.length
-        ? loaded.map(plate=>`${plate.count} × ${kg(plate.weight)}`).join(' + ')
-        : 'Sin discos'}</p>}
+    {setup.manual&&targetKg!==null&&<div className="bar-manual-mode">
+      <span role="status">Montaje manual</span>
+      <button className="text-button" type="button" onClick={()=>setSetup(s=>({...s,manual:false}))}><RotateCcw size={14} aria-hidden="true"/>Volver al objetivo</button>
+    </div>}</div>
 
     <section className="card bar-stage" aria-label="Tu barra montada">
       <button ref={trigger} type="button" tabIndex={0} className="bar-selector" aria-haspopup="dialog" aria-label={'Elegir barra. Actual: '+bar.name}
@@ -83,6 +83,9 @@ export default function BarbellCalculator({setup,setSetup,showPlatesByTarget=fal
       </button>
       <div className="bar-stage-art">
         <div className="bar-total"><span>Peso total</span><output aria-label="Peso total" aria-live="polite" aria-atomic="true">{total===null?'—':number.format(total)} <small>kg</small></output></div>
+        <p className="bar-plate-answer"><strong>Por lado</strong><span>{loaded.length
+          ? loaded.map(plate=>`${plate.count} × ${kg(plate.weight)}`).join(' + ')
+          : 'Sin discos'}</span></p>
         <BarbellDrawing shape={bar.shape} plates={loaded}/>
       </div>
       <div className="bar-breakdown"><span>{barKg===null?'Peso de barra pendiente':<><b>{kg(barKg)}</b> de barra</>}</span><Plus size={14} aria-hidden="true"/><span><b>{kg(2*perSide)}</b> de discos</span></div>
@@ -102,7 +105,6 @@ export default function BarbellCalculator({setup,setSetup,showPlatesByTarget=fal
 
     <section className="card bar-plates" aria-labelledby="bar-plates-title">
       <h3 id="bar-plates-title">Añade discos</h3><p>Cada toque coloca un disco en cada lado.</p>
-      {gym&&<InventoryPanel key={gym.owner} gym={gym}/>}
       <div className="plate-palette">{plates.map(({weight,color,count})=>
         <button type="button" key={weight} id={'add-plate-'+weight} className="plate-tile" style={{'--plate-color':color} as CSSProperties}
           disabled={!!limit&&count>=limit[weight]}
@@ -120,6 +122,7 @@ export default function BarbellCalculator({setup,setSetup,showPlatesByTarget=fal
           }}><Minus size={16}/></button>
         </div>)}
       </div>}
+      {gym&&<InventoryPanel key={gym.owner} gym={gym}/>}
     </section>
 
     <dialog className="bar-picker-dialog" ref={selector} aria-labelledby="bar-picker-title" onClose={()=>{

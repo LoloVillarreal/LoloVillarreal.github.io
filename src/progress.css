@@ -21,30 +21,35 @@
 .capture-options { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 10px; margin-top: 20px; }
 .capture-options button { display: flex; justify-content: flex-start; align-items: center; min-height: 48px; gap: 10px; padding: 12px; text-align: left; }
 .capture-options svg { color: var(--olive); flex-shrink: 0; }
-.draft-resume { margin-top: 18px; text-align: left; }
-.progress-entry { scroll-margin-top: 18px; }
-.progress-entry > .section-head { align-items: flex-start; gap: 12px; }
-.progress-entry .progress-inputs > label, .progress-entry .progress-inputs > .full { margin-top: 22px; }
-.capture-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 24px 0; }
-.capture-tabs button { padding: 10px 14px; min-height: 44px; border: 1px solid var(--line); border-radius: 30px; background: var(--surface); font-size: 12px; }
+.draft-resume { margin-top: 6px; text-align: left; }
+.progress-entry { min-width: 0; margin-top: 8px; padding: 12px 0 0; border-top: 1px solid var(--line); scroll-margin-top: 8px; }
+.progress-entry-header, .progress-entry-header > div { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; }
+.progress-entry-header h3 { margin: 0; }
+.progress-entry-header .progress-date-chip { min-height: 44px; padding: 4px 10px; font-size: .8rem; border-radius: 12px; }
+.progress-entry .progress-inputs > label { margin: 6px 0 10px; }
+.progress-fields { margin-top: 6px; }
+.progress-fields label, .progress-entry-note label { margin: 0; }
+.progress-entry .progress-save { margin-top: 10px; }
+.progress-entry-note { margin-top: 5px; }
+.progress-entry-note summary { display: revert; min-height: 44px; align-content: center; font-size: .88rem; }
+.capture-tabs { display: flex; flex-wrap: wrap; gap: 5px; margin: 10px 0 6px; }
+.capture-tabs button { padding: 4px 9px; min-height: 44px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); font-size: .75rem; }
 .capture-tabs button[aria-pressed=true] { background: var(--olive); color: var(--on-accent,#fff); }
-.progress-entry fieldset { min-width: 0; border: 1px solid var(--line); border-radius: 18px; padding: 20px; margin: 22px 0; }
-.progress-entry fieldset.progress-inputs { border: 0; padding: 0; margin: 0; }
-.progress-entry legend { padding: 0 8px; font-size: 13px; font-weight: 700; }
+.progress-entry fieldset.progress-inputs { min-width: 0; border: 0; padding: 0; margin: 0; }
 .progress-entry fieldset .form-grid { margin-top: 0; }
 .progress-overview .progress-key-metrics { grid-template-columns: repeat(auto-fit,minmax(min(100%,180px),1fr)); }
 .progress-overview .progress-weight { margin-top: 12px; border: 0; }
 .progress-weight summary { min-height: 44px; align-content: center; }
 @media (prefers-reduced-motion: no-preference) {
-  .progress-inputs > fieldset { animation: progress-field-appear 160ms ease-out; }
+  .progress-fields { animation: progress-field-appear 160ms ease-out; }
   @keyframes progress-field-appear { from { opacity: .6; transform: translateY(3px); } to { opacity: 1; transform: translateY(0); } }
 }
-.progress-entry input { min-height: 52px; font-size: 16px; }
-.progress-entry .warning { margin: 18px 0; }
-.energy-scale { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 8px; margin: 18px 0 10px; }
-.energy-scale button { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 7px; min-height: 78px; padding: 12px 5px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
-.energy-scale button b { font-size: 20px; }
-.energy-scale button span { font-size: 10px; line-height: 1.3; }
+.progress-entry input { min-height: 48px; font-size: 16px; }
+.progress-entry .warning { margin: 8px 0; }
+.progress-entry .energy-description { margin: 6px 0; color: var(--text); font-size: .88rem; font-weight: 650; }
+.energy-description span { color: var(--muted); font-weight: 500; }
+.energy-scale { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 6px; margin: 6px 0 10px; }
+.energy-scale button { display: grid; place-items: center; min-height: 44px; padding: 3px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface2); font-weight: 700; }
 .energy-scale button[aria-pressed=true] { background: var(--olive); color: var(--on-accent,#fff); border-color: var(--olive); }
 .strength-snapshot .record-gain { color: var(--olive); font-weight: 650; font-size: .86rem; margin: 8px 0; }
 .progress-history .history-entry { display: flex; justify-content: space-between; gap: 18px; align-items: flex-start; }
@@ -69,7 +74,6 @@
   .attendance-metrics .metric strong { font-size: 34px; }
   .attendance-metrics .metric p { min-height: 30px; line-height: 1.4; }
   .frequency-chart { gap: 6px; }
-  .progress-entry fieldset { padding: 15px 12px; }
   .energy-scale { gap: 4px; }
 }
 
@@ -77,9 +81,8 @@
 .attendance-summary .week-count { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin: 4px 0 14px; color: var(--text); font-size: .88rem; }
 .attendance-summary .week-count strong { font-size: clamp(2.65rem, 7vw, 3.75rem); line-height: 1; letter-spacing: -.06em; }
 .workspace--progress .attendance-summary { background: linear-gradient(120deg, var(--surface2), var(--surface)); }
-.workspace--progress .capture-options { grid-template-columns: repeat(4,minmax(0,1fr)); margin-top: 16px; gap: 6px; }
-.workspace--progress .capture-options button { flex-direction: column; align-items: center; justify-content: center; gap: 7px; min-width: 0; padding: 10px 2px; min-height: 64px; font-size: clamp(.75rem, 2.9vw, .88rem); line-height: 1.15; text-align: center; }
-.workspace--progress .capture-options svg { width: 20px; height: 20px; }
+.workspace--progress .capture-options { grid-template-columns: repeat(auto-fit,minmax(min(100%,108px),1fr)); margin: 6px 0 10px; gap: 6px; }
+.workspace--progress .capture-options button { justify-content: center; gap: 6px; min-width: 0; padding: 4px 6px; min-height: 44px; font-size: .85rem; text-align: center; }
 .workspace--progress .progress-overview .progress-key-metrics { margin-top: 14px; }
 .workspace--progress .strength-snapshot .record-label { margin: 12px 0 0; color: var(--muted); font-size: .84rem; }
 .workspace--progress .strength-snapshot .strength-latest strong { font-size: clamp(2.35rem, 6.4vw, 3.2rem); }
@@ -88,8 +91,6 @@
 .workspace--progress h2 { margin-bottom: 0; }
 @media(max-width:360px) {
   .attendance-heading .text-button { gap: 4px; padding-inline: 1px; }
-  .workspace--progress .capture-options { grid-template-columns: repeat(2,minmax(0,1fr)); }
-  .workspace--progress .capture-options button { flex-direction: row; padding: 4px; min-height: 44px; }
 }
 .week-count strong,.strength-latest strong,.strength-metrics .metric strong{font-variant-numeric:tabular-nums}
 .progress-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;padding:0;margin:0;list-style:none}
@@ -132,10 +133,13 @@
   .workspace--progress:has(.progress-entry) > .attendance-summary { grid-column: 1 / -1; }
 }
 
-@media (max-width:519px) {
-  .workspace--progress .capture-options { display:flex; flex-wrap:wrap; }
-  .workspace--progress .capture-options button { flex:1 1 0; min-width:min-content; }
+.progress-calendar-dialog {
+  box-sizing: border-box; width: min(460px,calc(100% - 20px)); max-width: none; max-height: calc(100dvh - max(24px,env(safe-area-inset-top)) - max(20px,env(safe-area-inset-bottom)));
+  padding: clamp(10px,3vw,16px); overscroll-behavior: contain; border-radius: 20px; border: 1px solid var(--line); color: var(--text); background: var(--surface);
+  box-shadow: var(--shadow);
 }
-@media (max-width:360px) {
-  .workspace--progress .capture-options button { flex-basis:calc(50% - 6px); }
-}
+.progress-calendar-dialog::backdrop { background: #10191480; }
+.progress-calendar-dialog > header { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 0 2px 8px; }
+.progress-calendar-dialog > header h2 { margin: 0; font-size: 1.15rem; }
+.progress-calendar-dialog > header button { flex: none; }
+.progress-calendar-dialog .training-calendar { margin: 0; padding: 10px; width: 100%; box-shadow: none; }

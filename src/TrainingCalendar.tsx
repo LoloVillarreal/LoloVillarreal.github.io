@@ -10,63 +10,87 @@ import type { SetLog } from './lib/workout-sets'
 
 const fullDate=(date:string)=>new Intl.DateTimeFormat('es-ES',{weekday:'long',day:'numeric',month:'long',year:'numeric'}).format(parseDate(date))
 
-export function TrainingCalendar({date,onChange}:{date:string;onChange:(date:string,openSummary?:boolean)=>void}){
-  const account=useAccount(),headingId=useId(),today=isoDate()
-  const [expanded,setExpanded]=useState(false)
+type CalendarChange=(date:string,openSummary?:boolean)=>void
+type DayStatus='trained'|'planned'|'unrecorded'|'pending'|'future'
+const weekdays=['L','M','X','J','V','S','D']
+const monthName=new Intl.DateTimeFormat('es-ES',{month:'long',year:'numeric'})
+
+function DayMarker({status}:{status:DayStatus}){
+  if(status==='trained')return <Check className="calendar-attendance-marker" size={13} strokeWidth={3} aria-hidden="true"/>
+  if(status==='planned')return <i className="calendar-plan-marker" aria-hidden="true"/>
+  if(status==='unrecorded')return <span className="calendar-unrecorded" aria-hidden="true">–</span>
+  return null
+}
+
+export function TrainingCalendar({date,onChange,onSelect=onChange,initialMonth=false}:{date:string;onChange:CalendarChange;onSelect?:CalendarChange;initialMonth?:boolean}){
+  const account=useAccount(),headingId=useId(),jumpId=useId(),today=isoDate()
+  const [expanded,setExpanded]=useState(initialMonth)
+  const [jumpOpen,setJumpOpen]=useState(false)
   const first=`${date.slice(0,7)}-01`,monthDate=parseDate(first),offset=(monthDate.getDay()+6)%7
   const nextMonth=parseDate(first);nextMonth.setMonth(nextMonth.getMonth()+1)
   const days=parseDate(addDays(isoDate(nextMonth),-1)).getDate(),cells=Math.ceil((offset+days)/7)*7
   const loaded=!!account.session && !!account.complete && !account.loading
   const known=account.session?account.confirmedValues??{}:{}
   const monthCount=expanded&&loaded?Object.entries(known).filter(([key,value])=>key.startsWith('attendance:'+date.slice(0,7))&&attendanceEntryValid(key,value)&&value.date<=today).length:null
-  const moveMonth=(direction:number)=>{const next=parseDate(first);next.setMonth(next.getMonth()+direction);const value=isoDate(next);if(validDate(value))onChange(value)}
+  const move=(direction:number)=>{
+    if(!expanded){onChange(addDays(date,7*direction));return}
+    const next=parseDate(first);next.setMonth(next.getMonth()+direction);const value=isoDate(next)
+    if(validDate(value))onChange(value)
+  }
+  const stateFor=(value:string):{status:DayStatus;label:string}=>{
+    const entry=known['attendance:'+value],plan=known['training:'+value]
+    if(value<=today&&attendanceEntryValid('attendance:'+value,entry))return {status:'trained',label:`entrenado: ${entry.title}, ver resumen`}
+    if(trainingEntryValid('training:'+value,plan))return {status:'planned',label:`planificado: ${plan.title}`}
+    if(!loaded)return {status:'pending',label:'historial pendiente'}
+    return value<=today?{status:'unrecorded',label:'sin registro'}:{status:'future',label:'por venir'}
+  }
+  const dateCells=expanded?Array.from({length:cells},(_,index)=>{
+    const day=index-offset+1
+    return day<1||day>days?null:addDays(first,day-1)
+  }):weekdays.map((_,index)=>addDays(mondayOf(date),index))
   return <section className={`card date-browser training-calendar${expanded?'':' is-compact'}`} aria-labelledby={headingId}>
     <header className="training-calendar-header">
-      <div><p className="calendar-kicker">Calendario de entrenos</p><h2 id={headingId}>{!expanded ? `Semana del ${shortDate(mondayOf(date))}` : new Intl.DateTimeFormat('es-ES',{month:'long',year:'numeric'}).format(monthDate)}</h2></div>
-      <div className="training-calendar-arrows"><button className="icon-button" aria-label={expanded?'Mes anterior':'Semana anterior'} onClick={()=>expanded?moveMonth(-1):onChange(addDays(date,-7))}><ChevronLeft/></button><button className="icon-button" aria-label={expanded?'Mes siguiente':'Semana siguiente'} onClick={()=>expanded?moveMonth(1):onChange(addDays(date,7))}><ChevronRight/></button></div>
+      <div>{!initialMonth&&<p className="calendar-kicker">Calendario de entrenos</p>}<h2 id={headingId}>{expanded?monthName.format(monthDate):`Semana del ${shortDate(mondayOf(date))}`}</h2></div>
+      <div className="training-calendar-arrows"><button type="button" className="icon-button" aria-label={expanded?'Mes anterior':'Semana anterior'} onClick={()=>move(-1)}><ChevronLeft aria-hidden="true"/></button><button type="button" className="icon-button" aria-label={expanded?'Mes siguiente':'Semana siguiente'} onClick={()=>move(1)}><ChevronRight aria-hidden="true"/></button></div>
+      <div className="training-calendar-toolbar">
+        <div className="calendar-view-options" role="group" aria-label="Vista del calendario">
+          <button type="button" aria-label="Ver semana" aria-pressed={!expanded} onClick={()=>setExpanded(false)}>Semana</button>
+          <button type="button" aria-label="Ver mes completo" aria-pressed={expanded} onClick={()=>setExpanded(true)}>Mes</button>
+        </div>
+        <button type="button" className="text-button calendar-jump-trigger" aria-expanded={jumpOpen} aria-controls={jumpId} onClick={()=>setJumpOpen(previous=>!previous)}><CalendarDays size={16} aria-hidden="true"/>Ir a fecha</button>
+      </div>
     </header>
-    {expanded&&<label className="date-browser-jump">Ir a una fecha<input aria-label="Consultar entrenamiento" type="date" value={date} onChange={event=>{if(validDate(event.target.value))onChange(event.target.value)}}/></label>}
-    {!expanded?<div className="training-week-strip" aria-label="Días de la semana">
-      {Array.from({length:7},(_,i)=>addDays(mondayOf(date),i)).map(value=>{
-        const trained=value<=today && attendanceEntryValid(`attendance:${value}`,known[`attendance:${value}`])
-        const planned=trainingEntryValid(`training:${value}`,known[`training:${value}`])
-        const status=trained?'✓ Hecho':planned?'Planificado':!loaded?'Historial pendiente':value<=today?'Sin registro':'Por venir'
-        return <button key={value} className={`${date===value?'selected':''} ${trained?'is-trained':''}`}
+    {jumpOpen&&<label id={jumpId} className="date-browser-jump">Ir a una fecha<input aria-label="Consultar entrenamiento" type="date" value={date} onChange={event=>{if(validDate(event.target.value)){onChange(event.target.value);setJumpOpen(false)}}}/></label>}
+    {expanded&&<div className="training-calendar-weekdays" aria-hidden="true">{weekdays.map(day=><span key={day}>{day}</span>)}</div>}
+    <div className={expanded?'training-calendar-grid':'training-week-strip'} aria-label={expanded?'Días del mes':'Días de la semana'}>
+      {dateCells.map((value,index)=>{
+        if(!value)return <span key={`empty-${index}`} aria-hidden="true"/>
+        const {status,label}=stateFor(value),trained=status==='trained'
+        return <button type="button" key={value} className={`training-calendar-day${date===value?' is-selected selected':''}${value===today?' is-today':''}${trained?' is-trained':''}`}
           aria-pressed={date===value} aria-current={value===today?'date':undefined}
-          aria-label={[fullDate(value),trained?'entrenado, ver resumen':status].filter(Boolean).join(', ')}
-          onClick={()=>onChange(value,trained)}>
-          <small>{['D','L','M','X','J','V','S'][parseDate(value).getDay()]}</small>
-          <b>{parseDate(value).getDate()}</b><span className="week-mark" aria-hidden="true">{trained?<Check size={13}/>:planned?<i className="calendar-plan-marker"/>:null}</span>
-        </button>
-      })}
-    </div>:<>    <div className="training-calendar-weekdays" aria-hidden="true">{['L','M','X','J','V','S','D'].map(day=><span key={day}>{day}</span>)}</div>
-    <div className="training-calendar-grid" aria-label="Días del mes">
-      {Array.from({length:cells},(_,index)=>{
-        const number=index-offset+1
-        if(number<1||number>days)return <span key={`empty-${index}`} aria-hidden="true"/>
-        const value=`${date.slice(0,7)}-${String(number).padStart(2,'0')}`,plan=known[`training:${value}`],entry=known[`attendance:${value}`]
-        const planned=trainingEntryValid(`training:${value}`,plan),trained=value<=today&&attendanceEntryValid(`attendance:${value}`,entry)
-        return <button key={value} className={`training-calendar-day${date===value?' is-selected':''}${value===today?' is-today':''}${trained?' is-trained':''}`} aria-pressed={date===value} aria-current={value===today?'date':undefined} aria-label={`${fullDate(value)}${trained?`, entrenado: ${entry.title}, ver resumen`:''}${planned?`, planificado: ${plan.title}`:''}${!trained&&!planned?(loaded?', sin registro':', historial pendiente'):''}`} onClick={()=>onChange(value,trained)}>
-          <span>{number}</span><small>{trained?'Hecho':loaded&&value<=today?'—':''}</small><span className="training-calendar-markers" aria-hidden="true">{planned&&<i className="calendar-plan-marker"/>}{trained&&<Check className="calendar-attendance-marker" size={12} strokeWidth={3}/>}</span>
+          aria-label={`${fullDate(value)}, ${label}`} onClick={()=>onSelect(value,trained)}>
+          {!expanded&&<small aria-hidden="true">{weekdays[index]}</small>}
+          <span>{parseDate(value).getDate()}</span>
+          <span className={expanded?'training-calendar-markers':'week-mark'} aria-hidden="true"><DayMarker status={status}/></span>
         </button>
       })}
     </div>
-</>}
     {!loaded&&<p className="training-calendar-note" role="status">Historial pendiente. Los días sin confirmar se mostrarán al cargar la cuenta.</p>}
-    {monthCount!==null&&<p className="attendance-month-summary">{monthCount} {monthCount===1?'día entrenado':'días entrenados'} este mes.</p>}
-    <footer className="training-calendar-legend">{expanded&&loaded&&<span><span className="calendar-unrecorded">—</span>Sin registro</span>}<span><i className="calendar-plan-marker"/>Planificado</span><span><Check className="calendar-attendance-marker" size={14} strokeWidth={3}/>Entrenado · toca para ver el resumen</span></footer>
-    <div className="date-browser-actions">
-      <button className="text-button" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}><CalendarDays size={16}/>{expanded?'Ver semana':'Ver mes completo'}</button>
-      {date!==today&&<button className="text-button" onClick={()=>onChange(today)}>Volver a hoy</button>}
+    <footer className="training-calendar-legend">
+      <span><DayMarker status="trained"/>Entrenado</span><span><DayMarker status="planned"/>Planificado</span>{loaded&&<span><DayMarker status="unrecorded"/>Sin registro</span>}
+    </footer>
+    <div className="calendar-context">
+      {monthCount!==null&&<p className="attendance-month-summary">{monthCount} {monthCount===1?'día entrenado':'días entrenados'} este mes.</p>}
+      {date!==today&&<button type="button" className="text-button" onClick={()=>onChange(today)}>Volver a hoy</button>}
     </div>
     {account.loading&&<p className="training-calendar-note" role="status">Cargando tus días guardados…</p>}
     {!account.loading&&account.session&&account.error&&<p className="training-calendar-note">La conexión de tu cuenta requiere atención; revisa el aviso de guardado.</p>}
   </section>
 }
 
-export function AttendanceControl({date,day,cardioActivity,setLog,notify,finishGuide=false,recent=false,existingOnly=false,onRegistered,sessionReview}:{
+export function AttendanceControl({date,day,cardioActivity,setLog,notify,finishGuide=false,recent=false,existingOnly=false,secondaryPrompt=false,onRegistered,sessionReview}:{
   date:string; day:WorkoutDay; cardioActivity?:string; setLog?:SetLog; notify:(message:string)=>void
-  existingOnly?:boolean; finishGuide?:boolean; recent?:boolean; onRegistered?:()=>void
+  existingOnly?:boolean; finishGuide?:boolean; recent?:boolean; secondaryPrompt?:boolean; onRegistered?:()=>void
   sessionReview?:{stopClock:()=>number|undefined;setBusy:(busy:boolean)=>void;submission?:Attendance;prepare?:(receipt:Attendance)=>boolean}
 }){
   const account=useAccount(),key=`attendance:${date}`,value=account.values[key],today=isoDate()
@@ -160,11 +184,16 @@ export function AttendanceControl({date,day,cardioActivity,setLog,notify,finishG
     {sessionReview.prepare && online && !entry && !busy && (error||!account.complete)&&<button type="button" className="secondary full" onClick={closeLocally}>Terminar y guardar aquí</button>}
     {account.error?.includes('otro dispositivo')&&<button type="button"  className="secondary full" disabled={disabled} onClick={()=>retry(true)}>Volver a cargar</button>}
   </div>
-  return <section tabIndex={-1} className={`card attendance-control${entry?' attendance-control--done':''}`} aria-busy={busy}>
+  const compactRegistration=secondaryPrompt&&allowed&&!entry
+  return <section tabIndex={-1} className={`card attendance-control${entry?' attendance-control--done':''}${compactRegistration?' attendance-control--secondary':''}`} aria-busy={busy}>
     {entry?attendanceEntryValid(key,receipt)?<><WorkoutSummary entry={receipt} confirmedValues={account.complete ? account.confirmedValues : undefined}/><button className="text-button attendance-remove" disabled={disabled} onClick={remove}>{recent?'Deshacer registro':'Quitar día entrenado'}</button></>:<p role="status">{account.error||error?'Registro pendiente de confirmar.':'Guardando tu entrenamiento…'}</p>:existingOnly?null:<>
-      <h3>{date>today?'Una sesión por venir':day.type==='recovery'?'Un día para recuperar':finishGuide?'Final de tu guía':'Registrar entrenamiento'}</h3>
-      <p>{date>today?'Podrás registrarlo cuando llegue la fecha.':day.type==='recovery'?'El descanso no suma días entrenados.':day.type==='strength'&&!day.exercises.length?'Añade ejercicios a la rutina antes de registrar este día.':'Regístralo al terminar para que cuente en Progreso.'}</p>
-      {allowed&&<button className="primary full" disabled={busy||account.saving||(!online&&!finishGuide)} onClick={mark}><Check size={18}/>{busy?'Guardando…':error?'Reintentar registro':finishGuide?'Terminar y registrar':'Registrar entrenamiento realizado'}</button>}
+      {!compactRegistration&&<>
+        <h3>{date>today?'Una sesión por venir':day.type==='recovery'?'Un día para recuperar':finishGuide?'Final de tu guía':'Registrar entrenamiento'}</h3>
+        <p>{date>today?'Podrás registrarlo cuando llegue la fecha.':day.type==='recovery'?'El descanso no suma días entrenados.':day.type==='strength'&&!day.exercises.length?'Añade ejercicios a la rutina antes de registrar este día.':'Regístralo al terminar para que cuente en Progreso.'}</p>
+      </>}
+      {allowed&&<button type="button" className={compactRegistration?'text-button':'primary full'} disabled={busy||account.saving||(!online&&!finishGuide)} onClick={mark}>
+        <Check size={18} aria-hidden="true"/>{busy?'Guardando…':error?'Reintentar registro':compactRegistration?'Registrar un entreno ya hecho':finishGuide?'Terminar y registrar':'Registrar entrenamiento realizado'}
+      </button>}
     </>}
     {removed&&!entry&&<div className="attendance-undo" role="status"><span>Día retirado de las estadísticas.</span><button className="secondary" disabled={disabled} onClick={undo}><Undo2 size={16}/>Deshacer</button></div>}
     {!online&&<p className="small-note" role="status">Necesitas conexión a internet para guardar, quitar o recuperar un día entrenado.</p>}

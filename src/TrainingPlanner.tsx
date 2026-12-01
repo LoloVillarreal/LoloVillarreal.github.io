@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import ExercisePhoto from './ExercisePhoto'
 import './planner-layout.css'
-import { Plus, Search, X } from 'lucide-react'
+import { Check, ChevronDown, Plus, Search, X } from 'lucide-react'
 import { workoutDays } from './data/training'
 import { useAccount } from './lib/account'
 import { exerciseLibrary, planFromRoutine, plannedExercise, trainingEntryValid, type PlannedExercise, type TrainingPlan } from './lib/training-plan'
@@ -136,6 +136,7 @@ export function TrainingPlanner({date,initial,newRoutine,allowOpen=true,liveSess
   const cardioIncomplete=plan.type==='cardio'&&(!plan.cardio.activity||!Number.isInteger(plan.cardio.minutes)||plan.cardio.minutes<1||plan.cardio.minutes>180)
   const strengthEmpty=plan.type==='strength'&&plan.exercises.length===0
   const canStart=newRoutine?.allowStart && date===isoDate() && plan.type!=='recovery'
+  const showSave=dirty||!!newRoutine&&!strengthEmpty||startOnSave
   const saveDisabled=busy||account.loading||!account.complete||!online||cardioIncomplete||strengthEmpty
   const save=async(start:boolean)=>{
     if(saving.current||saveDisabled)return
@@ -180,14 +181,24 @@ export function TrainingPlanner({date,initial,newRoutine,allowOpen=true,liveSess
     <fieldset className="plan-editor-body" disabled={busy} aria-busy={busy}>
     {plan.type==='strength'&&<><div className="section-head"><h3>Ejercicios · {plan.exercises.length}</h3><button ref={addButton} className="secondary" aria-haspopup="dialog" onClick={event=>openLibrary(event.currentTarget)}><Plus size={16}/>Añadir ejercicios</button></div>
       {strengthEmpty&&<p className="small-note">Añade al menos un ejercicio para guardar esta rutina.</p>}
-      {!strengthEmpty&&<p className="reorder-hint">{liveSession?'Toca una fila para ajustar, cambiar o quitar el ejercicio. Arrastra el asa para moverlo.':'Toca un ejercicio para ajustar sus series. Arrastra las tres líneas para moverlo.'}</p>}
       <DndContext sensors={sensors} collisionDetection={closestCenter} modifiers={[({transform})=>({...transform,x:0})]} accessibility={{screenReaderInstructions:{draggable:'Pulsa espacio para recoger un ejercicio, flechas arriba o abajo para moverlo, espacio para soltar y Escape para cancelar.'},announcements:{onDragStart:({active})=>`Reordenando ${exerciseById.get(String(active.id))?.name}.`,onDragOver:({over})=>over?`Posición ${plan.exercises.findIndex(item=>item.exerciseId===over.id)+1}.`:undefined,onDragEnd:({over})=>over?'Orden actualizado. Guarda el entrenamiento para conservarlo.':'Movimiento cancelado.',onDragCancel:()=>'Movimiento cancelado.'}}} onDragStart={({active})=>{setDragging(String(active.id));setExpanded(null)}} onDragCancel={()=>setDragging(null)} onDragEnd={({active,over})=>{setDragging(null);if(over&&active.id!==over.id)setPlan(previous=>({...previous,exercises:arrayMove(previous.exercises,previous.exercises.findIndex(item=>item.exerciseId===active.id),previous.exercises.findIndex(item=>item.exerciseId===over.id))}))}}>
         <SortableContext items={ids} strategy={verticalListSortingStrategy}><ol className="planned-exercises compact-exercise-list">{plan.exercises.map((item,index)=><SortableExercise key={item.exerciseId} item={item} exercise={exerciseById.get(item.exerciseId)!} current={!!liveSession&&focusId===item.exerciseId} loggedSets={liveSession?.setLog?.[item.exerciseId]?.length} index={index} total={plan.exercises.length} expanded={expanded===item.exerciseId} disabled={busy} onExpand={()=>setExpanded(expanded===item.exerciseId?null:item.exerciseId)} onChange={patch=>change(index,patch)} onMove={direction=>move(index,direction)} onReplace={liveSession?trigger=>openLibrary(trigger,item.exerciseId):undefined} onRemove={()=>removeExercise(item.exerciseId)}/>)}</ol></SortableContext>
         {createPortal(<DragOverlay>{dragging&&<div className="exercise-drag-preview"><ExerciseRowContent exercise={exerciseById.get(dragging)!} item={plan.exercises.find(item=>item.exerciseId===dragging)!}/></div>}</DragOverlay>,document.body)}
       </DndContext>
+      {!strengthEmpty&&<p className="reorder-hint">Toca un ejercicio para ajustarlo o arrástralo por el asa.</p>}
       {libraryOpen&&<LibraryDialog count={plan.exercises.length} replaceName={replacing?exerciseById.get(replacing)?.name:undefined} onClose={()=>closeLibrary()}>
         <div className="exercise-library">
-          <label><span><Search size={14}/>Buscar ejercicio</span><input type="search" value={query} onChange={e=>{setQuery(e.target.value);setResultsLimit(24)}} placeholder="Nombre o músculo"/></label>
+          <label className="library-search"><span><Search size={16} aria-hidden="true"/>Buscar ejercicio</span><input type="search" value={query} onChange={e=>{setQuery(e.target.value);setResultsLimit(24)}} placeholder="Nombre o músculo"/></label>
+          <div className="library-filters">
+            <label><span>Grupo muscular</span><span className="library-select">
+              <select value={muscle} onChange={e=>{setMuscle(e.target.value);setResultsLimit(24)}}>{['Todos',...new Set(exerciseLibrary.map(exercise=>exercise.muscle))].map(group=><option key={group}>{group}</option>)}</select>
+              <ChevronDown size={16} aria-hidden="true"/>
+            </span></label>
+            <label><span>Material</span><span className="library-select">
+              <select value={equipment} onChange={e=>{setEquipment(e.target.value);setResultsLimit(24)}}><option value="Todos">Todo el material</option>{Object.entries(equipmentNames).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select>
+              <ChevronDown size={16} aria-hidden="true"/>
+            </span></label>
+          </div>
           {!!alternatives.length&&!query&&muscle==='Todos'&&equipment==='Todos'&&<section aria-label="Alternativas sugeridas" className="library-alternatives">
             <h3>Alternativas sugeridas</h3>
             {alternatives.map(name=>{
@@ -197,16 +208,15 @@ export function TrainingPlanner({date,initial,newRoutine,allowOpen=true,liveSess
               return guide?<details key={name}><summary>{name} · técnica</summary><p>{guide.instruction}</p></details>:null
             })}
           </section>}
-          <div className="library-filters">
-            <label>Grupo muscular<select value={muscle} onChange={e=>{setMuscle(e.target.value);setResultsLimit(24)}}>{['Todos',...new Set(exerciseLibrary.map(exercise=>exercise.muscle))].map(group=><option key={group}>{group}</option>)}</select></label>
-            <label>Material<select value={equipment} onChange={e=>{setEquipment(e.target.value);setResultsLimit(24)}}><option value="Todos">Todo el material</option>{Object.entries(equipmentNames).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
-          </div>
           <div className="library-results">{visible.slice(0,resultsLimit).map(exercise=>{
             const added=selectedHevy.includes(exercise.hevyId)
             return <div key={exercise.hevyId} className="library-exercise">
               <ExercisePhoto exercise={exercise}/><span><strong>{exercise.name}</strong><small>{exercise.muscle}</small></span>
-              <button type="button" className="text-button" aria-label={(replacing?'Usar ':added?'Quitar ':'Añadir ')+exercise.name}
-                disabled={replacing?added:!added&&plan.exercises.length>=30} onClick={()=>selectExercise(exercise)}>{replacing?(added?'En la rutina':'Usar'):added?'Quitar':'Añadir'}</button>
+              <button type="button" className="library-exercise-choice" data-added={added||undefined}
+                aria-label={added?'En rutina: '+exercise.name+(replacing?'':'. Quitar'):(replacing?'Usar ':'Añadir ')+exercise.name}
+                disabled={replacing?added:!added&&plan.exercises.length>=30} onClick={()=>selectExercise(exercise)}>
+                {added?<Check size={16} aria-hidden="true"/>:<Plus size={16} aria-hidden="true"/>}{added?'En rutina':replacing?'Usar':'Añadir'}
+              </button>
             </div>
           })}{visible.length>resultsLimit&&<button type="button" className="secondary full" onClick={()=>setResultsLimit(limit=>limit+24)}>Ver más ejercicios</button>}{visible.length===0&&<p className="empty">No hay coincidencias. Prueba otro nombre o grupo.</p>}</div>
           <p className="small-note">{visible.length} de {exerciseLibrary.length} ejercicios del catálogo estándar de Hevy.</p>
@@ -252,22 +262,22 @@ export function TrainingPlanner({date,initial,newRoutine,allowOpen=true,liveSess
         {allowOpen&&!newRoutine&&plan.type!=='recovery'&&<label className="plan-start-toggle"><input type="checkbox" checked={startOnSave} onChange={event=>setStartOnSave(event.target.checked)}/>Abrir la guía al guardar</label>}
       </div>
     </details></>}
-    <footer className="plan-editor-footer">
-      {newRoutine && plan.type==='strength' && !strengthEmpty && <>
+    {newRoutine && plan.type==='strength' && !strengthEmpty && <div className="plan-editor-extra">
         <RoutineDuration short={short} onChange={setShort} disabled={busy}/>
         {shortVersion&&<div className="routine-lineup" aria-live="polite"><strong>Para este día · unos 20 min</strong>
           <ul>{shortVersion.exercises.map(item=><li key={item.exerciseId}>{exerciseById.get(item.exerciseId)?.name} <small>· {item.sets} {item.sets===1?'serie':'series'}</small></li>)}</ul>
           <p className="small-note">Se usan tus dos primeros ejercicios, con hasta dos series de cada uno y sus descansos habituales.</p>
         </div>}
-      </>}
-      {!liveSession && plan.type==='strength' && <RoutineGifDownload key={date} exercises={(shortVersion??plan).exercises.flatMap(item=>exerciseById.get(item.exerciseId)??[])}/>}
-      {message&&<p ref={messageRef} className="planner-message" role="status" tabIndex={-1}>{message}</p>}
+    </div>}
+    {!liveSession && plan.type==='strength' && <RoutineGifDownload key={date} exercises={(shortVersion??plan).exercises.flatMap(item=>exerciseById.get(item.exerciseId)??[])}/>}
+    {message&&<p ref={messageRef} className="planner-message" role="status" tabIndex={-1}>{message}</p>}
+    {showSave&&<footer className="plan-editor-footer">
       {!online&&<p role="status">Conéctate a internet para guardar tus cambios.</p>}
       {online&&!account.loading&&!account.complete&&<button className="text-button" onClick={()=>account.refresh().catch(()=>setMessage('No se pudieron cargar tus datos. Vuelve a intentarlo.'))}>Cargar mis datos para guardar</button>}
       {cardioIncomplete&&<p>Elige la actividad e indica entre 1 y 180 minutos.</p>}
       {canStart&&<button className="primary full" disabled={saveDisabled} onClick={()=>save(true)}>{busy?'Guardando…':'Guardar y empezar'}</button>}
-      <button className={canStart?'text-button':'primary full'} disabled={saveDisabled||!!liveSession&&!dirty} onClick={()=>save(!newRoutine&&startOnSave)}>{busy&&!canStart?'Guardando…':liveSession?'Guardar y volver al entrenamiento':newRoutine?'Guardar mi rutina':'Guardar cambios'}</button>
-    </footer>
+      <button className={canStart?'text-button':'primary full'} disabled={saveDisabled} onClick={()=>save(!newRoutine&&startOnSave)}>{busy&&!canStart?'Guardando…':liveSession?'Guardar y volver al entrenamiento':newRoutine?'Guardar mi rutina':'Guardar cambios'}</button>
+    </footer>}
     </fieldset>
   </section>
 }

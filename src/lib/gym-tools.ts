@@ -46,5 +46,6 @@ export type BarSetup = {
   barWeights: Record<string,string>
   counts: Record<number,number>
   target: string
+  manual: boolean
 }
-export const initialBarSetup = (): BarSetup => ({barId:'olympic-20',barWeights:{},counts:{},target:''})
+export const initialBarSetup = (): BarSetup => ({barId:'olympic-20',barWeights:{},counts:{},target:'',manual:false})

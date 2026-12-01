@@ -1,6 +1,7 @@
 import { weightFormat as number } from './lib/weight-format'
-import { useMemo, useState } from 'react'
-import { Activity, CalendarDays, ChevronRight, Dumbbell } from 'lucide-react'
+import { useMemo, useState, type ReactNode } from 'react'
+import { Activity, CalendarDays, ChevronDown, ChevronRight, Dumbbell, Plus } from 'lucide-react'
+import ProgressChart from './ProgressChart'
 import type { Exercise } from './types'
 import type { Attendance } from './lib/attendance'
 import { parseDate, shortDate } from './lib/dates'
@@ -57,18 +58,11 @@ function ActivityOverview({
     : `${dayCount(Math.abs(change))} ${change > 0 ? 'más' : 'menos'}`
   return (
     <div className="insight-view">
-      <div className="insight-hero">
-        <p className="insight-value">
-          {total}
-          <span>{total === 1 ? 'día entrenado' : 'días entrenados'}</span>
+      {(previousDays > 0 || total > 0) && (
+        <p className="insight-note">
+          {previousDays > 0 ? `${comparison} que en el período anterior.` : `Sin entrenos en los ${period} días previos a este período.`}
         </p>
-        {(previousDays > 0 || total > 0) && (
-          <p className="insight-note">
-            {previousDays > 0 ? comparison + ' que en los' : 'Sin días registrados en los'} {period} días
-            anteriores.
-          </p>
-        )}
-      </div>
+      )}
       {total > 0 ? (
         <>
           <figure className="insight-frequency">
@@ -161,10 +155,17 @@ function ExerciseTrend({ history, onTraining }: { history: ExerciseHistory; onTr
   const [selected, setSelected] = useState<SetMetric>()
   const [historyLimit, setHistoryLimit] = useState(12)
   const metric = selected && available.includes(selected) ? selected : available[0]
-  const points = history.days.map((day) => ({
-    date: day.date,
-    ...exerciseMetric(day.sets, metric, history.unit, history.assisted),
-  }))
+  const points = history.days.map((day) => {
+    const result = exerciseMetric(day.sets, metric, history.unit, history.assisted)
+    const matching = metric==='load' || metric==='amount'
+      ? day.sets.filter(set=>(metric==='load'?set.kg:set.amount)===result.value)
+      : []
+    const series = matching.find(set=>set.kg!==undefined && set.amount!==undefined)
+    const detail = series && (metric==='load'
+      ? `${number.format(series.amount!)} ${unitLabel[history.unit]} en esa serie`
+      : `${number.format(series.kg!)} kg${history.assisted?' de ayuda':history.weightedBodyweight?' de lastre':''} en esa serie`)
+    return { date:day.date, id:day.date, ...result, detail }
+  })
   const measured = points.filter(
     (p): p is typeof p & { value: number } =>
       p.value !== undefined && (metric !== 'volume' || p.count === p.total),
@@ -187,14 +188,6 @@ function ExerciseTrend({ history, onTraining }: { history: ExerciseHistory; onTr
       : metric === 'amount'
         ? `${amountName[history.unit]} por serie · máximo`
         : 'Volumen por sesión'
-  const span = (date: string) => Date.parse(`${date}T00:00:00Z`)
-  const firstDay = span(points[0].date),
-    lastDay = span(points[points.length - 1].date)
-  const x = (date: string) =>
-    lastDay === firstDay ? 50 : 2 + (96 * (span(date) - firstDay)) / (lastDay - firstDay)
-  const strokes = measured
-    .map((point) => `M${x(point.date)},98v-${point.value === 0 ? 0.1 : (90 * point.value) / maximum}`)
-    .join(' ')
   return (
     <>
       {available.length > 1 && (
@@ -223,29 +216,8 @@ function ExerciseTrend({ history, onTraining }: { history: ExerciseHistory; onTr
                 ? ` · ${diff === 0 ? 'Igual que el' : `${diff > 0 ? '+' : '−'}${valueLabel(Math.abs(diff))} respecto al`} ${fullDate(previous.date)}`
                 : ' · Primer dato del período'}
             </p>
-            {measured.length > 1 && (
-              <figure
-                className="insight-trend-chart"
-                aria-label={`${measure}. ${assistance ? 'Menor ayuda' : 'Mejor del período'}: ${valueLabel(best)}. Detalle disponible en el historial.`}
-              >
-                <figcaption>
-                  {assistance ? 'Menor ayuda del período' : 'Mejor del período'}{' '}
-                  <strong>{valueLabel(best)}</strong>
-                </figcaption>
-                <svg
-                  className="insight-plot"
-                  aria-hidden="true"
-                  viewBox="0 0 100 100"
-                  preserveAspectRatio="none"
-                >
-                  <path d={strokes} vectorEffect="non-scaling-stroke" />
-                </svg>
-                <div className="insight-axis" aria-hidden="true">
-                  <small>{fullDate(points[0].date)}</small>
-                  <small>{fullDate(points[points.length - 1].date)}</small>
-                </div>
-              </figure>
-            )}
+            <p className="insight-note">{assistance ? 'Menor ayuda del período' : 'Mejor del período'} <strong>{valueLabel(best)}</strong></p>
+            <ProgressChart key={metric} kind="exercise" title="Evolución por sesión" unit={unit} points={measured} onDate={onTraining}/>
           </>
         ) : (
           <p className="insight-empty">
@@ -340,7 +312,7 @@ function ExercisesOverview({
     <div className="insight-view">
       <label className="insight-exercise">
         Ejercicio
-        <select value={key} onChange={(event) => setSelected(event.target.value)}>
+        <span className="insight-select"><select value={key} onChange={(event) => setSelected(event.target.value)}>
           {requestedKey && !histories.some((item) => item.key === requestedKey) && (
             <option value={requestedKey}>{initialExercise?.name}</option>
           )}
@@ -355,7 +327,7 @@ function ExercisesOverview({
                 : ''}
             </option>
           ))}
-        </select>
+        </select><ChevronDown size={17} aria-hidden="true"/></span>
       </label>
       {history && visible.length > 0 ? (
         <ExerciseTrend key={history.key} history={{ ...history, days: visible }} onTraining={onTraining} />
@@ -383,12 +355,20 @@ export function TrainingInsights({
   complete,
   initialExercise,
   onTraining,
+  onCalendar,
+  onRegister,
+  registerOpen,
+  registration,
 }: {
   receipts: Attendance[]
   today: string
   complete: boolean
   initialExercise?: Exercise
   onTraining: TrainingLink
+  onCalendar?: () => void
+  onRegister?: () => void
+  registerOpen?: boolean
+  registration?: ReactNode
 }) {
   const [view, setView] = useState<'activity' | 'exercise'>(initialExercise ? 'exercise' : 'activity')
   const [period, setPeriod] = useState<InsightPeriod | 'all'>(initialExercise ? 'all' : 28)
@@ -402,17 +382,19 @@ export function TrainingInsights({
   return (
     <section className="card training-insights" aria-labelledby="training-insights-heading">
       <header>
-        <h2 id="training-insights-heading">Tu entrenamiento</h2>
-        <button
-          className="text-button"
-          type="button"
-          aria-label="Ver calendario de entrenamientos"
-          onClick={() => onTraining()}
-        >
-          <CalendarDays size={18} aria-hidden="true" />
-          Calendario
-        </button>
+        <div>
+          <h2 id="training-insights-heading">Actividad</h2>
+          {complete&&<p className="insight-value">{stats.current.length}<span>{stats.current.length===1?'día entrenado':'días entrenados'}</span></p>}
+          {complete&&<p className="insight-range">Últimos {activityPeriod} días</p>}
+        </div>
+        <div className="insight-head-actions">
+          {onRegister&&<button className="primary insight-register" type="button" aria-expanded={registerOpen} aria-controls="progress-registration" onClick={onRegister}><Plus size={17} aria-hidden="true"/>Registrar</button>}
+          <button className="text-button insight-calendar" type="button" aria-label="Ver calendario de entrenamientos" onClick={onCalendar??(()=>onTraining())}>
+            <CalendarDays size={17} aria-hidden="true" />Calendario
+          </button>
+        </div>
       </header>
+      {registration}
       {complete ? (
         <>
           <div className="insight-tabs" role="group" aria-label="Vista de progreso">

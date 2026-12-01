@@ -27,8 +27,17 @@ beforeEach(() => {
   confirmed = undefined
   values = { 'progress:test': { id: 'test', date: isoDate(), notes: '', weight: 58, waist: 70, hip: 90 } }
   vi.stubGlobal('requestAnimationFrame', vi.fn())
+  HTMLDialogElement.prototype.showModal=function(){this.open=true}
+  HTMLDialogElement.prototype.close=function(){this.open=false;this.dispatchEvent(new Event('close'))}
 })
 afterEach(() => { cleanup(); save.mockClear(); vi.unstubAllGlobals(); vi.useRealTimers() })
+
+function chooseCategory(category:string){
+  const opener=screen.getByRole('button',{name:'Registrar'})
+  if(opener.getAttribute('aria-expanded')==='false')fireEvent.click(opener)
+  fireEvent.click(screen.getByRole('button',{name:category}))
+}
+
 
 it('el récord solo usa las cargas que la cuenta ha confirmado',()=>{
   const date=isoDate()
@@ -42,7 +51,7 @@ it('el récord solo usa las cargas que la cuenta ha confirmado',()=>{
 
 it.each(['Hip thrust', 'Bienestar'])('protege las medidas al abrir %s y conserva sus valores al guardar', async (category) => {
   render(<ProgressScreen hide notify={vi.fn()} onTraining={vi.fn()}/>)
-  fireEvent.click(screen.getByRole('button', { name: category }))
+  chooseCategory(category)
   const form = within(screen.getByRole('region', { name: 'Registro de progreso' }))
   expect(form.queryByLabelText('Peso corporal (kg)')).toBeNull()
   expect(form.queryByLabelText('Cadera (cm)')).toBeNull()
@@ -50,6 +59,7 @@ it.each(['Hip thrust', 'Bienestar'])('protege las medidas al abrir %s y conserva
   expect((form.getByLabelText('Cintura (cm)') as HTMLInputElement).value).toBe('70')
   expect(form.queryByLabelText('Peso corporal (kg)')).toBeNull()
   fireEvent.click(form.getByRole('button', { name: category }))
+  fireEvent.click(form.getByText('Añadir nota'))
   fireEvent.change(form.getByLabelText('Nota (opcional)'), { target: { value: 'sesión de prueba' } })
   fireEvent.click(form.getByRole('button', { name: 'Guardar cambios' }))
   await waitFor(() => expect(save).toHaveBeenCalledWith('progress:test', expect.objectContaining({
@@ -67,7 +77,7 @@ it('abre la marca de hip thrust desde Hoy y conserva la privacidad de las medida
 
 it('muestra únicamente el dato elegido y guarda juntos los cambios de dos categorías', async () => {
   render(<ProgressScreen hide={false} notify={vi.fn()} onTraining={vi.fn()}/>)
-  fireEvent.click(screen.getByRole('button', {name:'Peso'}))
+  chooseCategory('Peso')
   const form=within(screen.getByRole('region', {name:'Registro de progreso'}))
   expect(screen.getAllByRole('button', {name:'Peso'})).toHaveLength(1)
   fireEvent.change(form.getByLabelText('Peso corporal (kg)'), {target:{value:'59,2'}})
@@ -97,10 +107,10 @@ it('destaca el récord aunque el último entrenamiento tenga una carga menor', (
 
 it('solo ofrece reanudar cuando hay un cambio pendiente y lo conserva al cerrar', () => {
   render(<ProgressScreen hide={false} notify={vi.fn()} onTraining={vi.fn()}/>)
-  fireEvent.click(screen.getByRole('button', {name:'Peso'}))
+  chooseCategory('Peso')
   fireEvent.click(screen.getByRole('button', {name:'Cerrar'}))
   expect(screen.queryByRole('button', {name:/Continuar edición/})).toBeNull()
-  fireEvent.click(screen.getByRole('button', {name:'Peso'}))
+  chooseCategory('Peso')
   fireEvent.change(screen.getByLabelText('Peso corporal (kg)'), {target:{value:'59,2'}})
   fireEvent.click(screen.getByRole('button', {name:'Cerrar'}))
   fireEvent.click(screen.getByRole('button', {name:/Continuar edición/}))
@@ -134,7 +144,7 @@ it('combina solo el dato editado si una medida cambia en otro dispositivo',async
   const date=isoDate(), original={id:'test',date,notes:'',weight:55,hipThrustKg:45}
   values={'progress:test':original}
   render(<ProgressScreen hide notify={vi.fn()} onTraining={vi.fn()}/>)
-  fireEvent.click(screen.getByRole('button',{name:'Hip thrust'}))
+  chooseCategory('Hip thrust')
   fireEvent.change(screen.getByLabelText('Carga máxima hip thrust (kg)'),{target:{value:'52,5'}})
   confirmed={'progress:test':{...original,weight:57}}
   fireEvent.click(screen.getByRole('button',{name:'Guardar cambios'}))
@@ -145,8 +155,9 @@ it('permite resolver un conflicto sin escribir hasta revisar la elección',async
   const date=isoDate(),original={id:'test',date,notes:'',weight:55,hipThrustKg:45}
   values={'progress:test':original}
   render(<ProgressScreen hide notify={vi.fn()} onTraining={vi.fn()}/>)
-  fireEvent.click(screen.getByRole('button',{name:'Hip thrust'}))
+  chooseCategory('Hip thrust')
   fireEvent.change(screen.getByLabelText('Carga máxima hip thrust (kg)'),{target:{value:'52,5'}})
+  fireEvent.click(screen.getByText('Añadir nota'))
   fireEvent.change(screen.getByLabelText('Nota (opcional)'),{target:{value:'Mi nota'}})
   confirmed={'progress:test':{...original,weight:57,hipThrustKg:50}}
   fireEvent.click(screen.getByRole('button',{name:'Guardar cambios'}))
@@ -162,7 +173,7 @@ it('permite resolver un conflicto sin escribir hasta revisar la elección',async
 it('aísla el borrador por propietario y lo recupera en esta pestaña al volver',()=>{
   const mount=()=>render(<ProgressScreen hide notify={vi.fn()} onTraining={vi.fn()}/>)
   const first=mount()
-  fireEvent.click(screen.getByRole('button',{name:'Hip thrust'}))
+  chooseCategory('Hip thrust')
   fireEvent.change(screen.getByLabelText('Carga máxima hip thrust (kg)'),{target:{value:'52,5'}})
   first.unmount();owner='synthetic-B'
   const other=mount()
@@ -182,4 +193,35 @@ it('recupera un borrador de nube anterior sin modificarlo ni publicarlo al tecle
   fireEvent.change(screen.getByLabelText('Carga máxima hip thrust (kg)'),{target:{value:'53'}})
   expect(values.progressDraft).toMatchObject({hipThrustKg:'51,25'})
   expect(save).not.toHaveBeenCalled()
+})
+
+it('abre el historial en el mes y permite tocar un día entrenado',()=>{
+  vi.useFakeTimers({toFake:['Date']})
+  vi.setSystemTime(new Date('2026-11-30T12:00:00'))
+  const onTraining=vi.fn()
+  confirmed={'attendance:2026-11-28':{date:'2026-11-28',title:'Rutina de prueba',type:'strength',completedAt:'2026-11-28T12:00:00Z'}}
+  render(<ProgressScreen hide notify={vi.fn()} onTraining={onTraining}/>)
+  const progress=screen.getByRole('region',{name:'Actividad'})
+  expect(within(progress).getByText('día entrenado')).toBeTruthy()
+  expect(within(progress).getByRole('button',{name:'Registrar'})).toBeTruthy()
+  fireEvent.click(within(progress).getByRole('button',{name:'Ver calendario de entrenamientos'}))
+  const dialog=within(screen.getByRole('dialog',{name:'Historial de entrenos'}))
+  expect(dialog.getByRole('button',{name:'Ver mes completo'}).getAttribute('aria-pressed')).toBe('true')
+  expect(dialog.queryByLabelText('Consultar entrenamiento')).toBeNull()
+  fireEvent.click(dialog.getByRole('button',{name:'Ir a fecha'}))
+  expect(dialog.getByLabelText('Consultar entrenamiento')).toBeTruthy()
+  fireEvent.click(dialog.getByRole('button',{name:/28 de noviembre.*entrenado: Rutina de prueba/}))
+  expect(onTraining).toHaveBeenCalledWith('2026-11-28')
+  expect(screen.queryByRole('dialog',{name:'Historial de entrenos'})).toBeNull()
+})
+
+it('presenta una escala legible de energía y deja la fecha en un control plegable',()=>{
+  render(<ProgressScreen hide notify={vi.fn()} onTraining={vi.fn()}/>)
+  chooseCategory('Bienestar')
+  const form=within(screen.getByRole('region',{name:'Registro de progreso'}))
+  expect(form.getByRole('button',{name:'Hoy'}).getAttribute('aria-expanded')).toBe('false')
+  expect(form.queryByLabelText('Fecha del registro')).toBeNull()
+  fireEvent.click(form.getByRole('button',{name:'3 de 5, Normal'}))
+  expect(form.getByText('· 3/5 · Normal')).toBeTruthy()
+  expect(form.getAllByRole('button',{pressed:true}).map(button=>button.getAttribute('aria-label')||button.textContent)).toEqual(['3 de 5, Normal','Bienestar'])
 })

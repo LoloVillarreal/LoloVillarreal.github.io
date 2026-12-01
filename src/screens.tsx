@@ -12,7 +12,7 @@ import BarbellDrawing from './BarbellDrawing'
 import { WorkoutReturn, pendingWorkout } from './WorkoutReturn'
 import { exerciseUnit } from './lib/exercise-library'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type SetStateAction } from 'react'
-import { Apple, ArrowLeft, Calculator, Check, ChevronDown, ChevronRight, Dumbbell, Heart, ListOrdered, Play, Salad } from 'lucide-react'
+import { Apple, ArrowLeft, Calculator, Check, ChevronDown, ChevronLeft, ChevronRight, Dumbbell, Heart, ListOrdered, Play, Salad, Wrench } from 'lucide-react'
 import { workoutDays, hevyExport } from './data/training'
 import { foods, menu } from './data/nutrition'
 import { dayNutrients } from './lib/calculations'
@@ -29,9 +29,10 @@ import { canCloseConfirmed, workoutClockKey } from './lib/guide-position'
 import { samePlan } from './lib/today-replacement'
 import { TrainingPlanner } from './TrainingPlanner'
 import { LoveNote } from './LoveNote'
-import { ActivityMenu, DayChoice } from './DayChoice'
+import { DayChoice } from './DayChoice'
 import { planFromRoutine, trainingEntryValid, workoutForDate, type TrainingPlan } from './lib/training-plan'
-import { currentTheme, themes } from './lib/appearance'
+import { currentTheme } from './lib/appearance'
+import { ThemeOptions } from './Appearance'
 import { RestTimer } from './RestTimer'
 import { WeekPlan } from './WeekPlan'
 import './daily-simple.css'
@@ -46,21 +47,26 @@ type Notify=(message:string)=>void
 type Setter<T>=(value:SetStateAction<T>)=>void
 const failure='No se ha podido guardar. Tus cambios siguen en pantalla; reintenta.'
 
-function SavedDayChoice({date,plan,onChoose,onStart,onDetails,edit=false,pendingDate,onOpenPending}:{
-  date:string;plan:TrainingPlan;onChoose:(kind:TrainingPlan['type'])=>void;onStart:()=>void;onDetails:()=>void;edit?:boolean;pendingDate?:string;onOpenPending?:()=>void
+function SavedDayChoice({date,plan,onChoose,onStart,onDetails,changeRef,pendingDate,onOpenPending}:{
+  date:string;plan:TrainingPlan;onChoose:()=>void;onStart:()=>void;onDetails:()=>void;changeRef:React.Ref<HTMLButtonElement>;pendingDate?:string;onOpenPending?:()=>void
 }){
   const viewOnly=date!==isoDate()
   const resumePending=!viewOnly && !!pendingDate && pendingDate!==date && !!onOpenPending
   const action=resumePending?'Ver sesión pendiente':viewOnly?'Consultar guía':plan.type==='recovery'?'Ver descanso':plan.type==='cardio'?'Empezar cardio':'Empezar entrenamiento'
-  return <section className={'card day-choice day-choice-index saved-day-choice'+(edit?' training-overview':'')} tabIndex={-1}>
-    <p className="day-date">{dateLabel(date)}</p>
-    <h2>{date===isoDate()?'¿Qué quieres hacer hoy?':'¿Qué quieres hacer este día?'}</h2>
-    <ActivityMenu date={date} onChoose={onChoose}/>
-    <div className="saved-day-shortcut">
-      <button type="button" className="saved-plan-link" onClick={onDetails} aria-label={(edit?'Editar detalles: ':'Ver el plan de hoy: ')+plan.title}><span><small>Tu plan guardado</small><strong>{plan.title}</strong></span><ChevronRight size={16} aria-hidden="true"/></button>
-      <button className="secondary" disabled={!resumePending&&plan.type==='strength'&&!plan.exercises.length} aria-label={action} onClick={resumePending?onOpenPending:onStart}>
-        {viewOnly?<ChevronRight size={15} aria-hidden="true"/>:<Play size={15} aria-hidden="true"/>}{resumePending?'Ver sesión pendiente':viewOnly?'Consultar guía':plan.type==='recovery'?'Ver guía':'Empezar'}
-      </button>
+  const canStart=resumePending||plan.type!=='strength'||plan.exercises.length>0
+  const title=viewOnly?'Plan del día':'Plan de hoy'
+  return <section className="card saved-day-choice training-overview" tabIndex={-1}>
+    <p className="day-date">{title} · {shortDate(date)}</p>
+    <h2>{plan.title}</h2>
+    <div className="saved-day-actions">
+      {canStart&&<button className="primary full" type="button" aria-label={action} onClick={resumePending?onOpenPending:onStart}>
+        {viewOnly||plan.type==='recovery'?<ChevronRight size={16} aria-hidden="true"/>:<Play size={16} aria-hidden="true"/>}
+        {action}
+      </button>}
+      <div>
+        <button type="button" ref={changeRef} className="text-button" onClick={onChoose}>Cambiar actividad</button>
+        <button type="button" className="text-button" onClick={onDetails} aria-label={'Editar detalles: '+plan.title}>Editar detalles</button>
+      </div>
     </div>
   </section>
 }
@@ -142,6 +148,15 @@ export function HomeScreen({go,reader,startTraining,onStrength,onOpenPlates,onDi
           <button type="button" className="home-change-activity" ref={changeActivity} onClick={()=>setPickingDate(today)}>Cambiar actividad<ChevronRight size={16} aria-hidden="true"/></button>
         </div>
       </section>}
+      <div className="home-gym-shortcuts">
+        <button type="button" className="home-gym-plates" onClick={onOpenPlates}>
+          <span className="home-gym-art" aria-hidden="true"><BarbellDrawing shape="straight" miniature
+            plates={[{weight:20,count:1,color:'#759bd2'},{weight:10,count:1,color:'#69a98e'}]}/></span>
+          <strong>Calcular peso de la barra</strong><ChevronRight size={16} aria-hidden="true"/>
+        </button>
+        <button type="button" className="icon-button" aria-label="Ver todas las herramientas" title="Ver todas las herramientas"
+          onClick={()=>go('nutrition')}><Wrench size={17} aria-hidden="true"/></button>
+      </div>
     </div>
     <div className="home-notebook">
     {showNext && <button className="next-strength-link" onClick={()=>go('training',nextDate)}>
@@ -160,21 +175,6 @@ export function HomeScreen({go,reader,startTraining,onStrength,onOpenPlates,onDi
           <i aria-hidden="true">{parseDate(date).getDate()}{trained&&<Check size={10} strokeWidth={3}/>}</i>
         </button></li>)}
       </ol></>}
-    </section>
-    <section className="home-gym-shortcuts" aria-labelledby="home-gym-title">
-      <div className="home-gym-heading">
-        <h2 id="home-gym-title">Herramientas</h2>
-        <button type="button" className="text-button" aria-label="Ver todas las herramientas" onClick={()=>go('nutrition')}>
-          Ver todas <ChevronRight size={15} aria-hidden="true"/>
-        </button>
-      </div>
-      <button type="button" className="home-gym-plates" onClick={onOpenPlates}>
-        <span className="home-gym-art" aria-hidden="true">
-          <BarbellDrawing shape="straight" miniature plates={[{weight:20,count:1,color:'#759bd2'},{weight:10,count:1,color:'#69a98e'}]}/>
-        </span>
-        <span className="home-gym-copy"><strong>Calcular peso de la barra</strong><small>Qué discos poner en cada lado</small></span>
-        <ChevronRight size={18} aria-hidden="true"/>
-      </button>
     </section>
     </div>
   </div>
@@ -208,10 +208,34 @@ function SettingsScreen({settings,saveSettings,legacyAvailable,notify}:{settings
   }
   const readFile=async(file?:File)=>{if(!file)return;try{const data=JSON.parse(await file.text());if(!validateBackup(data))throw new Error();setCandidate(data)}catch{notify('El archivo no es una copia válida. No se ha cambiado ningún dato.')}}
   const restore=async()=>{if(!candidate||copyingUnavailable)return;setBusy(true);try{await account.restore(candidate,downloadBackup);setCandidate(null);notify('Copia restaurada en tu cuenta.')}catch{notify('No se pudo confirmar la restauración. Actualiza tus datos antes de reintentar.')}finally{setBusy(false)}}
-  return <><AccountPanel/><button type="button" className="settings-police-shortcut" onClick={()=>{location.hash='#police'}}>Panel de Policía Nacional<ChevronRight size={17} aria-hidden="true"/></button><section className="card"><h2>A tu manera</h2><p>Apariencia</p><div className="theme-options" role="group" aria-label="Elegir apariencia">{themes.map(theme=><button key={theme.id} className={`theme-option theme-option--${theme.id}`} aria-pressed={currentTheme(settings)===theme.id} onClick={()=>saveSettings(v=>({...v,theme:theme.id,darkMode:theme.id==='dark'}))}><span className="theme-sample" aria-hidden="true"><i/><i/><i/></span><strong>{theme.label}</strong><span>{theme.id==='glass'?'Blanco y multicolor':theme.id==='dark'?'Suave por la noche':'Cálido y natural'}</span></button>)}</div><label className="toggle-row">Ocultar peso y medidas<input type="checkbox" checked={settings.hideSensitive} onChange={e=>saveSettings(v=>({...v,hideSensitive:e.target.checked}))}/></label><p className="privacy-note">La guía y las imágenes que hayas cargado se pueden consultar sin conexión. Tu progreso y tus calculadoras se sincronizan con tu cuenta privada cuando hay internet.</p></section>
-    {account.session&&<section className="card"><h2>Tus copias de seguridad</h2>{!account.complete&&<p role="status">Para exportar o restaurar, primero carga la cuenta completa desde «Actualizar datos».</p>}<div className="button-stack"><button className="primary" disabled={copyingUnavailable} onClick={()=>void exportCloud('json')}>Exportar copia de mi cuenta</button><button className="secondary" disabled={copyingUnavailable||!cloudLogs.length} onClick={()=>void exportCloud('progress')}>Exportar medidas y marcas (CSV)</button><button className="secondary" disabled={copyingUnavailable||!hasWorkouts} onClick={()=>void exportCloud('training')}>Exportar entrenos y series (CSV)</button><label className="file-label">Importar copia JSON<input type="file" accept="application/json" onChange={e=>{void readFile(e.target.files?.[0]);e.target.value=''}}/></label></div>{candidate&&<div className="import-review"><h3>Revisar antes de restaurar</h3><p>{candidate.progressLogs.length} registros de progreso y {Object.keys(candidate.localState??{}).filter(key=>key.startsWith('training:')).length} entrenamientos planificados y {Object.keys(candidate.localState??{}).filter(key=>key.startsWith('attendance:')).length} días entrenados. Se sustituirán los datos de esta cuenta y se descargará primero una copia de la versión actual.</p><p className="small-note">Las fotos y los registros de entreno de versiones anteriores no se subirán a la nube.</p><div className="button-row"><button className="primary" disabled={copyingUnavailable} onClick={restore}>Restaurar y sustituir mis datos</button><button className="secondary" onClick={()=>setCandidate(null)}>Cancelar</button></div></div>}</section>}
+  const accountStatus=account.loading?'Cargando…':account.error?'Revisar conexión':account.saving?'Guardando…':account.complete?'Sincronizada':'Pendiente de cargar'
+  return <>
+    <section className="card settings-appearance"><h2>Apariencia</h2>
+      <ThemeOptions theme={currentTheme(settings)} onChange={theme=>saveSettings(value=>({...value,theme,darkMode:theme==='dark'}))}/>
+      <label className="toggle-row">Ocultar peso y medidas<input type="checkbox" checked={settings.hideSensitive} onChange={e=>saveSettings(v=>({...v,hideSensitive:e.target.checked}))}/></label>
+    </section>
+    <section className="settings-group" aria-label="Cuenta y datos">
+      <details className="settings-section"><summary><span>Cuenta</span><small>{accountStatus}</small><ChevronRight size={15} aria-hidden="true"/></summary>
+        <AccountPanel/>
+      </details>
+      {account.session&&<details className="settings-section"><summary><span>Copias y exportación</span><ChevronRight size={15} aria-hidden="true"/></summary><div className="settings-section-inner">
+        {!account.complete&&<p role="status">Para exportar o restaurar, primero carga la cuenta completa desde «Actualizar datos».</p>}
+        <div className="button-stack">
+          <button className="primary" disabled={copyingUnavailable} onClick={()=>void exportCloud('json')}>Exportar copia de mi cuenta</button>
+          <button className="secondary" disabled={copyingUnavailable||!cloudLogs.length} onClick={()=>void exportCloud('progress')}>Exportar medidas y marcas (CSV)</button>
+          <button className="secondary" disabled={copyingUnavailable||!hasWorkouts} onClick={()=>void exportCloud('training')}>Exportar entrenos y series (CSV)</button>
+          <label className="file-label">Importar copia JSON<input type="file" accept="application/json" onChange={e=>{void readFile(e.target.files?.[0]);e.target.value=''}}/></label>
+        </div>
+        {candidate&&<div className="import-review"><h3>Revisar antes de restaurar</h3>
+          <p>{candidate.progressLogs.length} registros de progreso, {Object.keys(candidate.localState??{}).filter(key=>key.startsWith('training:')).length} entrenamientos planificados y {Object.keys(candidate.localState??{}).filter(key=>key.startsWith('attendance:')).length} días entrenados. Se sustituirán los datos de esta cuenta y se descargará primero una copia de la versión actual.</p>
+          <p className="small-note">Las fotos y los registros de entreno de versiones anteriores no se subirán a la nube.</p>
+          <div className="button-row"><button className="primary" disabled={copyingUnavailable} onClick={restore}>Restaurar y sustituir mis datos</button><button className="secondary" onClick={()=>setCandidate(null)}>Cancelar</button></div>
+        </div>}
+      </div></details>}
+      <button type="button" className="settings-police-shortcut" onClick={()=>{location.hash='#police'}}>Panel de Policía Nacional<ChevronRight size={17} aria-hidden="true"/></button>
+    </section>
     {legacyAvailable&&<section className="card"><h2>Datos de la versión anterior</h2><p>Se han conservado en este dispositivo; no se suben automáticamente a ninguna cuenta.</p><button className="secondary full" onClick={async()=>{try{await storage.flush();download(backupJson(await loadBackup()),'plan-la-copia-anterior.json')}catch{notify('No se pudo exportar la copia anterior.')}}}>Descargar copia anterior</button></section>}
-    <section className="card"><details><summary>Compatibilidad con Hevy</summary><p>La guía usa únicamente nombres, IDs e imágenes del catálogo estándar de ejercicios. No contiene historial de ninguna cuenta ni sincroniza entrenamientos.</p><button className="secondary full" onClick={()=>download(JSON.stringify(hevyExport(),null,2),'plan-la-hevy-manual.json')}>Exportar rutina para uso manual</button></details><p className="small-note">PLAN Lolo & alexia · guía orientativa de entrenamiento y alimentación.</p></section><LoveNote/>
+    <section className="card"><details><summary>Compatibilidad con Hevy</summary><p>La guía usa únicamente nombres, IDs e imágenes del catálogo estándar de ejercicios. No contiene historial de ninguna cuenta ni sincroniza entrenamientos.</p><button className="secondary full" onClick={()=>download(JSON.stringify(hevyExport(),null,2),'plan-la-hevy-manual.json')}>Exportar rutina para uso manual</button></details><p className="privacy-note">La guía y el material descargado se pueden consultar sin conexión. Tu progreso y tus calculadoras se sincronizan con tu cuenta privada cuando hay internet.</p></section><LoveNote/>
   </>
 }
 
@@ -243,7 +267,6 @@ export function TrainingScreen({date,setDate,notify,reader,bookmark,setReader,fi
   useEffect(()=>setSummaryReview(null),[date,bookmark?.clock?.startedAt,!!bookmark])
   const [pickingDate,setPickingDate]=useState('')
   const choiceTrigger=useRef<HTMLButtonElement>(null)
-  const initialKind=useRef<TrainingPlan['type']>()
   const choiceDirty=useRef(false)
   const trackChoice=useCallback((dirty:boolean)=>{
     choiceDirty.current=dirty
@@ -295,7 +318,7 @@ export function TrainingScreen({date,setDate,notify,reader,bookmark,setReader,fi
     if(preview?.date===date)setPreview(null)
     else setReader(null)
     requestAnimationFrame(()=>{
-      const selector=destination==='summary'?(consult?'.recorded-plan-options button, .saved-day-shortcut > .secondary':'.live-session-return, .training-overview, .attendance-control--done'):'.attendance-control'
+      const selector=destination==='summary'?(consult?'.recorded-plan-options button, .saved-day-actions > .primary':'.live-session-return, .training-overview, .attendance-control--done'):'.attendance-control'
       const target=(fromRow===null?null:document.querySelectorAll<HTMLButtonElement>('.routine-preview-open')[fromRow])??document.querySelector<HTMLElement>(selector)
       target?.focus({preventScroll:true})
       target?.scrollIntoView({block:'center'})
@@ -333,7 +356,7 @@ export function TrainingScreen({date,setDate,notify,reader,bookmark,setReader,fi
     }}/>
   const management=<section className="card plan-management"><p className="small-note">La planificación y los días entrenados se guardan por separado.</p>{hasPlan&&<button className="text-button" disabled={removing||account.saving||!navigator.onLine} onClick={async()=>{if(!confirm('¿Borrar la planificación de este día? Su marca de entrenado y tus medidas se conservarán.'))return;setRemoving(true);const previous=saved;try{await account.remove(`training:${date}`);setDeletedPlan(previous);notify('Planificación eliminada. Puedes deshacerlo.')}catch{notify('No se pudo borrar. Comprueba la conexión y reintenta.')}finally{setRemoving(false)}}}>Borrar planificación del día</button>}{deletedPlan&&<div className="undo-strip"><span>Planificación eliminada</span><button className="secondary" disabled={removing||account.saving||hasPlan||!navigator.onLine} onClick={async()=>{setRemoving(true);try{account.set(`training:${date}`,deletedPlan);await account.flush();setDeletedPlan(null);notify('Planificación recuperada.')}catch{notify('No se pudo recuperar. Reintenta con conexión.')}finally{setRemoving(false)}}}>Deshacer</button></div>}</section>
   const attendanceControl=<div key={'record:'+date} className="simple-day-register">
-    <AttendanceControl key={date} date={date} day={selected} cardioActivity={hasPlan?saved.cardio.activity:undefined} notify={notify} existingOnly={!hasPlan || pickingDate===date} onRegistered={confirmedRegistration} recent={recentRegistration===date}/>
+    <AttendanceControl key={date} date={date} day={selected} cardioActivity={hasPlan?saved.cardio.activity:undefined} notify={notify} existingOnly={!hasPlan || pickingDate===date} secondaryPrompt onRegistered={confirmedRegistration} recent={recentRegistration===date}/>
   </div>
   const viewingPreview=preview?.date===date
   const guide=viewingPreview?preview:!consult?reader:null
@@ -378,7 +401,7 @@ export function TrainingScreen({date,setDate,notify,reader,bookmark,setReader,fi
       <h2>Plan de este día</h2>
       {hasPlan && <button className="secondary full" onClick={()=>openGuide()}>Ver la guía de {selected.title}</button>}
       {hasPlan && selected.type==='strength' && <RoutineGifDownload key={date} exercises={selected.exercises}/>}
-      <button ref={choiceTrigger} className="text-button" onClick={()=>{initialKind.current=undefined;setPickingDate(date)}}>{hasPlan?'Cambiar mi elección':'Añadir un plan a este día'}</button>
+      <button ref={choiceTrigger} className="text-button" onClick={()=>setPickingDate(date)}>{hasPlan?'Cambiar mi elección':'Añadir un plan a este día'}</button>
       {hasPlan && <button className="text-button" onClick={()=>setEditing(true)}>Editar detalles</button>}
     </section>
     {(hasPlan||deletedPlan)&&management}
@@ -386,9 +409,9 @@ export function TrainingScreen({date,setDate,notify,reader,bookmark,setReader,fi
   if(!hasPlan || pickingDate===date)return <>
     {pickingDate!==date&&calendar}
     {attendanceControl}
-    <DayChoice key={'choice:'+date} date={date} initialKind={hasPlan&&pickingDate===date?initialKind.current:undefined} previousPlan={hasPlan?saved:undefined} returnToRecord={recorded} pendingDate={bookmark?.date} onOpenPending={()=>{if(bookmark){if(choiceDirty.current&&!confirm('¿Descartar esta elección y volver a tu sesión pendiente?'))return;setPickingDate('');setDate(bookmark.date)}}} onCancel={()=>{
+    <DayChoice key={'choice:'+date} date={date} previousPlan={hasPlan?saved:undefined} returnToRecord={recorded} pendingDate={bookmark?.date} onOpenPending={()=>{if(bookmark){if(choiceDirty.current&&!confirm('¿Descartar esta elección y volver a tu sesión pendiente?'))return;setPickingDate('');setDate(bookmark.date)}}} onCancel={()=>{
       setPickingDate('')
-      requestAnimationFrame(()=>(choiceTrigger.current??document.getElementById('choose-activity-'+initialKind.current))?.focus())
+      requestAnimationFrame(()=>choiceTrigger.current?.focus())
     }} onDirtyChange={trackChoice} onBegin={()=>setPickingDate(date)}
       onSaved={start=>{setPickingDate('');onDirtyChange(false);if(start)setReader({date,index:0});notify('Elección guardada en tu cuenta.')}}/>
     {pickingDate===date&&calendar}
@@ -399,7 +422,7 @@ export function TrainingScreen({date,setDate,notify,reader,bookmark,setReader,fi
     {active&&<ActiveSessionControls day={selected} date={date} cardioActivity={saved.cardio.activity} notify={notify} onRegistered={confirmedRegistration} {...sessionActions}
       review={summaryReview} setReview={setSummaryReview} continueWorkout={()=>openGuide(resume)}/>}
     {calendar}
-    {!active&&<SavedDayChoice date={date} plan={saved} edit pendingDate={bookmark?.date} onOpenPending={()=>{if(bookmark)setDate(bookmark.date)}} onChoose={kind=>{initialKind.current=kind;setPickingDate(date)}}
+    {!active&&<SavedDayChoice date={date} plan={saved} changeRef={choiceTrigger} pendingDate={bookmark?.date} onOpenPending={()=>{if(bookmark)setDate(bookmark.date)}} onChoose={()=>setPickingDate(date)}
       onStart={()=>openGuide()} onDetails={()=>setEditing(true)}/>}
     {!active&&attendanceControl}
     {selected.type==='strength' ? <section className="card routine-preview">
@@ -425,7 +448,7 @@ function NonStrengthGuide({day,cardio}:{day:WorkoutDay;cardio?:{activity:string;
 function SessionView({day,date,index,cardio,notes,preview,clock,pause,resume,discard,pendingSave,setLog,onSet,onStep,onExit,onEditExercises,onExerciseHistory,planNotice,submission,prepareSubmission,notify,onRegistered}:{
   day:WorkoutDay;date:string;index:number;cardio?:{activity:string;minutes:number};notes:string;preview:boolean
   clock?:SessionClock;pause:()=>void;resume:()=>void;discard:()=>void;pendingSave:boolean
-  planNotice:import('react').ReactNode;submission?:Attendance;prepareSubmission?:(receipt:Attendance)=>boolean
+  planNotice:ReactNode;submission?:Attendance;prepareSubmission?:(receipt:Attendance)=>boolean
   setLog?:SetLog;onSet?:(exerciseId:string,entry:SetEntry)=>boolean
   onStep:(index:number)=>void;onExit:()=>void;onEditExercises?:(replace?:boolean)=>void;onExerciseHistory?:(exercise:Exercise)=>void;notify:Notify;onRegistered:()=>void
 }) {
@@ -441,6 +464,7 @@ function SessionView({day,date,index,cardio,notes,preview,clock,pause,resume,dis
   const [review,setReview]=useState<SessionReview>(null)
   const indexButton=useRef<HTMLButtonElement>(null)
   const lastTap=useRef<{direction:1|-1; time:number}|null>(null)
+  const next=step<count-1?day.exercises[step+1]:undefined
   function move(direction:1|-1,event:React.MouseEvent<HTMLButtonElement>) {
     const previous=lastTap.current
     // WebKit can report two single clicks for one double tap.
@@ -461,21 +485,31 @@ function SessionView({day,date,index,cardio,notes,preview,clock,pause,resume,dis
     {!preview&&<ActiveSessionControls day={day} date={date} cardioActivity={cardio?.activity} setLog={setLog} clock={clock} pause={pause} resume={resume}
       submission={submission} prepareSubmission={prepareSubmission} minimize={onExit} discard={discard} notify={notify} onRegistered={onRegistered} pendingSave={pendingSave}
       review={review} setReview={setReview}/>}
-    <nav aria-label="Recorrer la guía" onKeyDown={event=>{
+    {preview&&<div className="training-session-preview"><button type="button" className="text-button training-session-return" onClick={onExit}><ArrowLeft size={16} aria-hidden="true"/>Volver a la rutina</button><p className="small-note">{shortDate(date)}</p></div>}
+    {exercise&&<nav aria-label="Recorrer la guía" onKeyDown={event=>{
       if(indexOpen && event.key==='Escape'){
         setIndexOpen(false)
         indexButton.current?.focus()
       }
     }}>
       <div className="training-session-nav">
-        {preview?<button className="text-button" onClick={onExit}><ArrowLeft size={16}/>Volver a la rutina</button>:onEditExercises?<button type="button" className="live-edit-exercises" onClick={()=>onEditExercises()}><ListOrdered size={17} aria-hidden="true"/>Editar ejercicios</button>:<span>{day.title}</span>}
+        {count>1&&<button type="button" className="session-step-button" disabled={step===0} aria-label="Ejercicio anterior" title="Ejercicio anterior" onClick={event=>move(-1,event)}>
+          <ChevronLeft size={20} aria-hidden="true"/>
+        </button>}
         {count>1?<button className="session-index-toggle" ref={indexButton} aria-expanded={indexOpen} aria-controls="session-exercise-index"
           aria-label={`${indexOpen?'Ocultar':'Ver'} ejercicios. Ejercicio ${step+1} de ${count}`} onClick={event=>{
             event.currentTarget.focus({preventScroll:true})
             setIndexOpen(!indexOpen)
           }}>
-          Ejercicios <b>{step+1}/{count}</b><ChevronDown size={16} aria-hidden="true"/>
-        </button>:exercise&&<span>Ejercicio 1 de 1</span>}
+          <span className="session-index-label">Ejercicio</span><b>{step+1}/{count}</b><ChevronDown size={16} aria-hidden="true"/>
+        </button>:<span>Ejercicio 1 de 1</span>}
+        {count>1&&<button type="button" className="session-step-button training-session-next" disabled={!next}
+          aria-label={next?'Siguiente ejercicio '+next.name:'Siguiente ejercicio'} onClick={event=>move(1,event)}>
+          <span>Siguiente</span><ChevronRight size={18} aria-hidden="true"/>
+        </button>}
+        {onEditExercises&&<button type="button" className="live-edit-exercises" aria-label="Editar ejercicios" onClick={()=>onEditExercises()}>
+          <ListOrdered size={16} aria-hidden="true"/><span>Editar</span>
+        </button>}
       </div>
       {count>1&&<ol id="session-exercise-index" className="session-exercise-index" aria-label="Ejercicios de esta sesión" hidden={!indexOpen}>
         {day.exercises.map((item,position)=><li key={item.id}><button type="button" aria-current={position===step?'step':undefined}
@@ -483,54 +517,62 @@ function SessionView({day,date,index,cardio,notes,preview,clock,pause,resume,dis
           <span>{position+1}</span><strong>{item.name}</strong>{position===step&&<small>Actual</small>}
         </button></li>)}
       </ol>}
-    </nav>
-    {preview&&<p className="day-date">Guía de consulta · {dateLabel(date)}</p>}
-    {notes.trim()&&<details className="session-details"><summary>Notas de la sesión</summary><p className="session-note-text">{notes}</p></details>}
+    </nav>}
     {exercise?<div className="card training-session-card">
       {count>1&&<div className="session-position-track" aria-hidden="true"><i style={{transform:`scaleX(${(step+1)/count})`}}/></div>}
-      <ExerciseGuide exercise={exercise}>{!preview&&day.type==='strength'&&onSet&&
+      <ExerciseHeading exercise={exercise} showRest={preview}/>
+      <div className="session-tool-row">
+        <ExerciseWeightButton exerciseName={exercise.name} hevyId={exercise.hevyId} compact/>
+        {!preview&&exercise.rest[1]>0&&<RestTimer key={exercise.id} seconds={exercise.rest[1]} workout={workoutClockKey({date,clock})} compact/>}
+      </div>
+      {!preview&&day.type==='strength'&&onSet&&
         <ExerciseSetLog key={'sets:'+exercise.id} exercise={exercise} previous={previous} sets={setLog?.[exercise.id]??[]} disabled={pendingSave}
           onChange={entry=>onSet(exercise.id,entry)} onHistory={onExerciseHistory?()=>onExerciseHistory(exercise):undefined}/>}
-        {!preview&&exercise.rest[1]>0&&<RestTimer key={exercise.id} seconds={exercise.rest[1]} workout={workoutClockKey({date,clock})} compact/>}
-      </ExerciseGuide>
-      <MachineSettings exerciseId={exercise.hevyId}/>
-      {onEditExercises&&<button type="button" className="secondary full" onClick={()=>onEditExercises(true)}>Cambiar este ejercicio</button>}
-      {step<count-1?
-        <button className="primary full training-session-next" onClick={event=>move(1,event)}>
-          <span><small>Siguiente ejercicio</small><strong>{day.exercises[step+1].name}</strong></span><ChevronRight size={19} aria-hidden="true"/>
-        </button>:
-        preview?<button className="secondary full" onClick={onExit}>Cerrar consulta</button>:<button className="primary full" aria-haspopup="dialog" onClick={e=>{e.currentTarget.focus({preventScroll:true});setReview('finish')}}>Finalizar entrenamiento</button>}
-      {step>0&&<button className="text-button training-session-previous" onClick={event=>move(-1,event)}><ArrowLeft size={16}/>Ejercicio anterior</button>}
-      <RoutineGifDownload key={'gifs:'+date} exercises={day.exercises}/>
+      {!next&&!preview&&<button type="button" className="primary full session-finish" aria-haspopup="dialog" onClick={e=>{e.currentTarget.focus({preventScroll:true});setReview('finish')}}>Finalizar entrenamiento</button>}
+      {onEditExercises&&<button type="button" className="text-button session-change-exercise" onClick={()=>onEditExercises(true)}>Cambiar este ejercicio</button>}
+      <ExerciseTechnique key={exercise.id} exercise={exercise} initiallyOpen={preview}/>
+      <details className="session-details" key={'equipment:'+exercise.id}>
+        <summary>Ajustes del ejercicio</summary>
+        <MachineSettings exerciseId={exercise.hevyId}/>
+      </details>
+      {notes.trim()&&<details className="session-details"><summary>Notas de la sesión</summary><p className="session-note-text">{notes}</p></details>}
+      <details className="session-details">
+        <summary>GIF de la rutina sin conexión</summary>
+        <RoutineGifDownload key={'gifs:'+date} exercises={day.exercises}/>
+      </details>
+      {preview&&!next&&<button type="button" className="secondary full session-finish" onClick={onExit}>Cerrar consulta</button>}
     </div>:<>
       <NonStrengthGuide day={day} cardio={cardio}/>
+      {notes.trim()&&<details className="session-details"><summary>Notas de la sesión</summary><p className="session-note-text">{notes}</p></details>}
       {preview&&<button className="secondary full" onClick={onExit}>Cerrar consulta</button>}
     </>}
   </section>
 }
 
-function ExerciseGuide({exercise,children}:{exercise:Exercise;children?:ReactNode}) {
+function ExerciseHeading({exercise,showRest}:{exercise:Exercise;showRest:boolean}) {
   const amount=exercise.reps[0]===exercise.reps[1]?String(exercise.reps[0]):exercise.reps.join('–')
-  const unit=exercise.unit==='seconds'?'segundos':exercise.unit==='meters'?'metros':'repeticiones'
-  const rest=exercise.rest[0]===exercise.rest[1]?String(exercise.rest[0]):exercise.rest.join('–')
-  return <>
-    <div className="guided-top">
-      <div className="guided-photo"><ExercisePhoto exercise={exercise}/></div>
-      <div><h2 data-exercise-title tabIndex={-1}>{exercise.name}</h2><span className="small-note">{exercise.muscle}</span></div>
+  const [minRest,maxRest]=exercise.rest
+  const rest=minRest===maxRest?maxRest:String(minRest)+'–'+maxRest
+  return <div className="guided-top">
+    <div className="guided-photo"><ExercisePhoto exercise={exercise}/></div>
+    <div>
+      <h2 data-exercise-title tabIndex={-1}>{exercise.name}</h2>
+      <p className="training-session-dose"><strong>{exercise.sets} × {amount} {exerciseUnit(exercise)}{exercise.perSide?' por lado':''}</strong><span>{exercise.muscle}</span>
+        {showRest&&maxRest>0&&<span>{rest} s de descanso</span>}</p>
     </div>
-    <div className="training-session-dose">
-      <strong>Haz {exercise.sets} {exercise.sets===1?'serie':'series'} de {amount} {unit}{exercise.perSide?' por lado':''}.</strong>
-      {exercise.rest[1]>0&&<span>Descansa {rest} segundos entre series.</span>}
-      <ExerciseWeightButton exerciseName={exercise.name} hevyId={exercise.hevyId}/>
-    </div>
-    {children}
-    <ExerciseMovement exercise={exercise}/>
-    <details key={exercise.id} className="session-details">
-      <summary>Cómo hacerlo</summary>
+  </div>
+}
+
+function ExerciseTechnique({exercise,initiallyOpen}:{exercise:Exercise;initiallyOpen:boolean}) {
+  const [open,setOpen]=useState(initiallyOpen)
+  return <details className="session-details" open={open} onToggle={event=>setOpen(event.currentTarget.open)}>
+    <summary>Técnica y demostración</summary>
+    {open&&<>
+      <ExerciseMovement exercise={exercise}/>
       <p>{techniqueFor(exercise).text}</p>
       {exercise.avoid&&<p className="warning">{exercise.avoid}</p>}
-    </details>
-  </>
+    </>}
+  </details>
 }
 
 type FoodCategory='breakfast'|'lunch'|'dinner'|'snack'

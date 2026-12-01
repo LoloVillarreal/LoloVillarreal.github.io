@@ -44,6 +44,9 @@
 }
 .brand-signature b { background:var(--pine); color:var(--sheet); padding:3px 5px; border-radius:4px; font-size:9px; letter-spacing:.1em; text-transform:uppercase; }
 .app-shell .topbar h1 { -webkit-hyphens:auto; hyphens:auto; color:var(--pine); letter-spacing:-.045em; font-size:clamp(22px,5.4vw,30px); margin-top:3px; }
+.app-shell .topbar[data-context] { padding-block:0 9px; }
+.app-shell .topbar[data-context] .brand-signature { display:none; }
+.app-shell .topbar[data-context] h1 { margin:0; font-size:clamp(1.05rem,4.8vw,1.35rem); letter-spacing:-.025em; text-wrap:balance; }
 .fitness-viewport .header-actions .icon-button,.access-shell header .icon-button {
   color:var(--pine); background:var(--sheet); border:1px solid var(--rule); box-shadow:none;
 }
@@ -58,7 +61,7 @@
 .workspace .day-choice-index .day-date,.workspace .calendar-kicker {
   margin:0 0 6px; font:700 11px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; color:var(--quiet); letter-spacing:.055em;
 }
-.workspace .day-choice-index h2 {
+.home-decision .day-choice-index h2 {
   font:500 clamp(26px,6.5vw,42px)/1.06 var(--display);
   letter-spacing:-.045em; text-wrap:balance; margin:7px 0 12px;
 }
@@ -113,7 +116,7 @@
 .home-secondary-links .week-plan-link { padding-block:10px; }
 .app-shell .workspace>.date-browser { border:1px solid var(--rule); background:var(--sheet); box-shadow:none; }
 .workspace .training-calendar-header .calendar-kicker { margin:0 0 4px; color:var(--quiet); }
-.workspace .date-browser .training-calendar-header h2 { font:500 clamp(20px,5vw,27px)/1.1 var(--display); }
+.workspace .date-browser .training-calendar-header h2 { font-size:clamp(1rem, 4.5vw, 1.22rem); line-height:1.25; }
 .workspace .training-week-strip button { font-variant-numeric:tabular-nums; }
 .workspace .training-week-strip .selected .calendar-plan-marker { border-color:currentColor; }
 .workspace .training-calendar-grid button { min-width:0; }

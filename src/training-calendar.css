@@ -1,28 +1,45 @@
 .training-calendar { padding: 18px; }
-.training-calendar-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.training-calendar-header { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 6px; }
 .training-calendar-header > div:first-child { min-width: 0; }
 .training-calendar-header h2 { text-transform: capitalize; font-size: 19px; margin-bottom: 0; }
 .training-calendar-arrows { display: flex; gap: 4px; flex-shrink: 0; }
 .training-calendar-arrows .icon-button { background: var(--surface2); box-shadow: none; border-radius: 14px; }
+.training-calendar-toolbar { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; }
+.calendar-view-options { display: inline-flex; gap: 2px; padding: 2px; border-radius: 12px; background: var(--surface2); }
+.calendar-view-options button { min-height: 44px; padding: 4px 10px; border: 0; border-radius: 10px; background: transparent; color: var(--muted); font-size: .79rem; }
+.calendar-view-options button[aria-pressed=true] { border: 1px solid var(--line); background: var(--surface); color: var(--text); font-weight: 750; }
+.calendar-jump-trigger { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; padding: 4px 2px; font-size: .79rem; }
+.calendar-jump-trigger svg { flex: none; }
+.training-calendar.date-browser .date-browser-jump input { appearance: none; -webkit-appearance: none; min-height: 44px; width: 100%; }
 .training-calendar-date { display: flex; gap: 12px; align-items: flex-end; margin: 12px 0 18px; }
 .training-calendar-date label { flex: 1; min-width: 0; margin: 0; }
 .training-calendar-date input { min-width: 0; max-width: 100%; }
 .training-calendar-date > button { min-height: 48px; }
 .training-calendar-weekdays, .training-calendar-grid { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 4px; }
-.training-calendar-weekdays { margin-bottom: 6px; color: var(--muted); font-size: 11px; font-weight: 700; text-align: center; }
-.training-calendar-day { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 44px; min-height: 54px; padding: 5px 0 2px; border: 1px solid transparent; border-radius: 14px; background: transparent; color: var(--text); font-size: 14px; font-weight: 650; }
+.training-calendar-weekdays { margin: 8px 0 2px; color: var(--muted); font-size: 11px; font-weight: 700; text-align: center; }
+.training-calendar-day { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 0; min-height: 44px; padding: 3px 0; border: 1px solid transparent; border-radius: 12px; background: transparent; color: var(--text); font-size: .9rem; font-weight: 650; }
 .training-calendar-day.is-today { border-color: var(--line); }
 .training-calendar-day.is-trained { background: var(--surface2); }
 .training-calendar-day.is-selected { background: var(--olive); color: var(--on-accent,white); box-shadow: 0 3px 10px #20352b15; }
 .training-calendar-day.is-selected .calendar-plan-marker { border-color: currentColor; }
 .training-calendar-day.is-selected .calendar-attendance-marker { color: currentColor; }
 .training-calendar-day:focus-visible { outline-offset: -3px; }
-.training-calendar-markers { display: flex; gap: 3px; align-items: center; justify-content: center; min-height: 14px; margin-top: 3px; }
+.training-calendar-markers { display: flex; align-items: center; justify-content: center; min-height: 13px; }
 .calendar-plan-marker { display: inline-block; width: 6px; height: 6px; border: 1.5px solid var(--olive); border-radius: 50%; flex-shrink: 0; }
 .calendar-attendance-marker { color: var(--olive); flex-shrink: 0; }
 .training-calendar-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding-top: 14px; color: var(--muted); font-size: 11px; }
 .training-calendar-legend > span { display: inline-flex; align-items: center; gap: 6px; }
 .training-calendar-note { font-size: 12px; padding-top: 8px; }
+.training-calendar.date-browser .training-calendar-weekdays,
+.training-calendar.date-browser .training-calendar-grid,
+.training-calendar.date-browser .training-week-strip { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 2px; }
+.training-calendar.date-browser .training-week-strip { margin-top: 6px; }
+.training-calendar.date-browser .training-week-strip button { width: 100%; max-width: none; min-width: 0; min-height: 50px; }
+.training-calendar.date-browser .calendar-unrecorded { line-height: 1; }
+.calendar-context { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px; }
+.calendar-context:empty { display: none; }
+.calendar-context button { min-height: 44px; padding: 4px 0; font-size: .79rem; }
+.training-calendar .calendar-context .attendance-month-summary { margin: 0; }
 .attendance-control h3 { font-size: 18px; overflow-wrap: anywhere; }
 .attendance-control > p { font-size: 13px; }
 .attendance-control > .primary { margin-top: 12px; }

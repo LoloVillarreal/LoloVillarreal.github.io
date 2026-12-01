@@ -82,12 +82,13 @@ export function ActiveSessionControls({day,date,cardioActivity,setLog,clock,revi
 
   return <section className={'live-session-panel'+(compact?' live-session-panel--compact':'')} aria-label="Estado del entrenamiento">
     {compact ? <>
-      <header className="live-compact-head">{status}
-        <button type="button" className="live-minimize" onClick={minimize}><ChevronDown size={16} aria-hidden="true"/>Minimizar</button>
-      </header>
       <div className="live-controls-line">
-        <div className="live-compact-clock"><span id={timerLabel} className="sr-only">Tiempo de entrenamiento</span>{timer}</div>
+        <div className="live-compact-clock">
+          <span id={timerLabel} className="sr-only">Tiempo de entrenamiento · {state}</span>
+          <small aria-hidden="true">{paused?'En pausa':'En curso'}</small>{timer}
+        </div>
         {pauseButton}{finishButton}
+        <button type="button" className="live-minimize" aria-label="Minimizar" title="Minimizar entrenamiento" onClick={minimize}><ChevronDown size={20} aria-hidden="true"/></button>
         <button ref={optionsButton} type="button" className="live-options" aria-label="Más opciones del entrenamiento" title="Más opciones"
           aria-expanded={optionsOpen} aria-controls={optionsId} onClick={()=>setOptionsOpen(!optionsOpen)}>
           <Ellipsis size={20} aria-hidden="true"/>

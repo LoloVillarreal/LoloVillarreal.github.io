@@ -75,7 +75,7 @@ it('propone una fecha de fuerza disponible sin desplazar un descanso guardado',(
   expect(go).toHaveBeenCalledWith('training','2026-11-13')
   expect(account.set).not.toHaveBeenCalled()
 })
-it.each(['Inicio','Entrenos'])('ofrece elegir antes del plan guardado y conserva el plan al cancelar desde %s',async origin=>{
+it.each(['Inicio','Entrenos'])('permite cambiar de actividad y conserva el plan al cancelar desde %s',async origin=>{
   const key='training:'+wednesday
   const original=planFromRoutine(workoutDays.find(day=>day.type==='cardio')!)
   account.values[key]=original
@@ -83,7 +83,7 @@ it.each(['Inicio','Entrenos'])('ofrece elegir antes del plan guardado y conserva
     ?<HomeScreen go={vi.fn()} reader={null} startTraining={vi.fn()} onStrength={vi.fn()} onOpenPlates={vi.fn()}/>
     :<TrainingScreen date={wednesday} setDate={vi.fn()} notify={vi.fn()} reader={null} bookmark={null} setReader={vi.fn()} finish={vi.fn()} onDirtyChange={vi.fn()}/>)
   expect(screen.getByRole('button',{name:'Empezar cardio'})).toBeTruthy()
-  if(origin==='Inicio')fireEvent.click(screen.getByRole('button',{name:'Cambiar actividad'}))
+  fireEvent.click(screen.getByRole('button',{name:'Cambiar actividad'}))
   const opener=screen.getByRole('button',{name:'Cardio'})
   expect(screen.queryByRole('button',{name:'Fuerza'})).toBeNull()
   opener.focus()
@@ -91,7 +91,7 @@ it.each(['Inicio','Entrenos'])('ofrece elegir antes del plan guardado y conserva
   await waitFor(()=>expect(document.activeElement).toBe(screen.getByRole('heading',{name:'Prepara tu cardio'})))
   fireEvent.click(screen.getByRole('button',{name:'Caminata'}))
   fireEvent.click(screen.getByRole('button',{name:'Cancelar cambio'}))
-  await waitFor(()=>expect(document.activeElement).toBe(screen.getByRole('button',{name:origin==='Inicio'?'Cambiar actividad':'Cardio'})))
+  await waitFor(()=>expect(document.activeElement).toBe(screen.getByRole('button',{name:'Cambiar actividad'})))
   expect(account.values[key]).toBe(original)
   expect(account.set).not.toHaveBeenCalled()
 })

@@ -4,15 +4,15 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { parseDate, shortDate, validDate } from './lib/dates'
 import './progress-trend.css'
 
-type ChartPoint = { id:string; date:string; value?:number; average?:number; reps?:number; goalStatus?:string }
-type ChartProps = { kind:'weight'|'strength'; points:ChartPoint[]; goal?:{kg:number;reps:number}; onDate?:(date:string)=>void }
+type ChartPoint = { id:string; date:string; value?:number; average?:number; reps?:number; goalStatus?:string; detail?:string }
+type ChartProps = { kind:'weight'|'strength'|'exercise'; points:ChartPoint[]; goal?:{kg:number;reps:number}; onDate?:(date:string)=>void; title?:string; unit?:string }
 const chartWidth = 320
 const chartHeight = 120
 const plotInset = 7
 const kg = (value:number) => decimal.format(value)+' kg'
 const fullDate = new Intl.DateTimeFormat('es-ES',{day:'numeric',month:'short',year:'numeric'})
 
-export default function ProgressChart({kind,points,goal,onDate}:ChartProps) {
+export default function ProgressChart({kind,points,goal,onDate,title,unit='kg'}:ChartProps) {
   const caption = useId()
   const [selectedId,setSelectedId] = useState<string>()
   const rows = useMemo(() => points.flatMap(point => {
@@ -38,7 +38,8 @@ export default function ProgressChart({kind,points,goal,onDate}:ChartProps) {
   const y = (value:number) => plotInset + (chartHeight-2*plotInset)*(high-value)/(high-low)
   const line = rows.map(row=>x(row.day)+','+y(row.value)).join(' ')
   const averageLine = kind==='weight' ? rows.flatMap(row=>row.average!==undefined && Number.isFinite(row.average) ? [x(row.day)+','+y(row.average)] : []).join(' ') : ''
-  const name = kind==='strength'?'Carga de hip thrust':'Peso corporal'
+  const name = title ?? (kind==='strength'?'Carga de hip thrust':'Peso corporal')
+  const measure = (value:number) => `${decimal.format(value)} ${unit}`
   function pick(clientX:number,clientY:number,bounds:DOMRect) {
     if (!bounds.width || !bounds.height) return
     const targetX = chartWidth*(clientX-bounds.left)/bounds.width
@@ -54,7 +55,7 @@ export default function ProgressChart({kind,points,goal,onDate}:ChartProps) {
   return <figure className="progress-trend" aria-labelledby={caption}>
     <figcaption id={caption}>{name}{goal&&<span>Meta · {kg(goal.kg)} × {goal.reps}</span>}{averageLine && <span><i aria-hidden="true"/> Media de 3 registros</span>}</figcaption>
     <div className="trend-chart-area">
-      <div className="trend-scale" aria-hidden="true"><span>{kg(high)}</span><span>{kg(low)}</span></div>
+      <div className="trend-scale" aria-hidden="true"><span>{measure(high)}</span><span>{measure(low)}</span></div>
       <svg viewBox={'0 0 '+chartWidth+' '+chartHeight} preserveAspectRatio="none" role="img"
         aria-label={name+' en el tiempo. Usa los botones de fecha para consultar cada registro.'}
         onClick={event=>pick(event.clientX,event.clientY,event.currentTarget.getBoundingClientRect())}>
@@ -62,6 +63,7 @@ export default function ProgressChart({kind,points,goal,onDate}:ChartProps) {
         {goal&&<line className="trend-goal" x1="0" x2={chartWidth} y1={y(goal.kg)} y2={y(goal.kg)}/>}
         <polyline className="trend-values" points={line}/>
         {averageLine&&<polyline className="trend-mean" points={averageLine}/>}
+        {rows.length<=28&&rows.map(row=>row!==selected&&<circle key={row.id} className="trend-marker trend-marker-rest" cx={x(row.day)} cy={y(row.value)} r="2.5"/>)}
         <line className="trend-marker-line" x1={x(selected.day)} x2={x(selected.day)} y1={plotInset} y2={chartHeight-plotInset}/>
         <circle className="trend-marker" cx={x(selected.day)} cy={y(selected.value)} r="4"/>
       </svg>
@@ -71,7 +73,8 @@ export default function ProgressChart({kind,points,goal,onDate}:ChartProps) {
       <button type="button" aria-label="Registro anterior" disabled={index===0} onClick={()=>setSelectedId(rows[index-1].id)}><ChevronLeft size={18} aria-hidden="true"/></button>
       <div aria-live="polite" aria-atomic="true">
         <time dateTime={selected.date}>{fullDate.format(parseDate(selected.date))}</time>
-        <strong>{kg(selected.value)}{selected.reps!==undefined&&` × ${selected.reps} reps`}</strong>
+        <strong>{measure(selected.value)}{selected.reps!==undefined&&` × ${selected.reps} reps`}</strong>
+        {selected.detail&&<small>{selected.detail}</small>}
         {kind==='weight'&&selected.average!==undefined&&Number.isFinite(selected.average)&&<small>Media · {kg(selected.average)}</small>}
       </div>
       <button type="button" aria-label="Registro siguiente" disabled={index===rows.length-1} onClick={()=>setSelectedId(rows[index+1].id)}><ChevronRight size={18} aria-hidden="true"/></button>

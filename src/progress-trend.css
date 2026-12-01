@@ -14,6 +14,7 @@
 .trend-values,.trend-mean { fill:none; stroke:var(--olive); stroke-width:2.5; stroke-linejoin:round; stroke-linecap:round; }
 .trend-mean { stroke:var(--coral); stroke-dasharray:6 4; stroke-width:2; }
 .trend-marker { fill:var(--surface); stroke:var(--olive); stroke-width:2.5; }
+.trend-marker-rest { stroke-width:1.75; }
 .trend-marker-line { stroke:var(--muted); stroke-dasharray:2 4; stroke-width:1; }
 .trend-date-range { padding-inline-start:3rem; margin:.25rem 0 .45rem; }
 .trend-point-selector { display:grid; grid-template-columns:44px minmax(0,1fr) 44px; align-items:center; gap:.4rem; border-top:1px solid var(--line); padding-top:.35rem; }

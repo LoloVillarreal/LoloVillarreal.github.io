@@ -60,7 +60,7 @@ html.glass {
 .glass .library-dialog::backdrop { background: #60759a42; }
 .glass .library-exercise { background: #ffffffb3; }
 .glass .session-position > span { background: linear-gradient(90deg,#3f81dd,#8774dd,#d27ba8); }
-.glass .theme-option[aria-pressed='true'] { outline-color: #5264c9; }
+.glass .theme-option[aria-pressed='true'] { outline-color: #5264c9; background:linear-gradient(130deg,#f8fcff,#f9f2ff 75%,#fff5f9); }
 .glass .toast, .glass .offline-banner, .glass .update-banner { background: #243964ed; color: #fff; }
 @media (prefers-reduced-transparency: reduce) {
   .glass .card, .glass .hero-card, .glass .welcome-card, .glass .date-picker, .glass .guide-links button, .glass .bottom-nav, .glass .planner-commandbar { background: #fff; -webkit-backdrop-filter: none; backdrop-filter: none; }

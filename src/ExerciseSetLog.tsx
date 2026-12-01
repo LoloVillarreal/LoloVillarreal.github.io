@@ -139,7 +139,7 @@ export function ExerciseSetLog({ exercise, sets, previous, onChange, disabled, o
   return <section aria-labelledby={titleId} className={`exercise-set-log${previous ? ' has-previous-sets' : ''}`}>
     <div className="set-log-heading">
       <div><h3 id={titleId}>Mis series</h3>
-        {previous && <p>Última vez · <time dateTime={previous.date}>{historyDate.format(parseDate(previous.date))}</time></p>}
+        {previous && <p><span className="sr-only">Última vez: </span><time dateTime={previous.date}>{historyDate.format(parseDate(previous.date))}</time></p>}
       </div>
       {previous && onHistory && <button className="text-button set-history-link" type="button" aria-label={'Ver evolución de '+exercise.name} onClick={onHistory}>
         <TrendingUp size={15} aria-hidden="true"/>Ver evolución
@@ -155,7 +155,7 @@ export function ExerciseSetLog({ exercise, sets, previous, onChange, disabled, o
       if (next) next.focus()
       else field.blur()
     }}>
-      <thead><tr><th scope="col">Serie</th><th scope="col">{loadLabel} (kg)</th><th scope="col">{unit === 'Repeticiones' && previous ? <abbr title="Repeticiones">Reps</abbr> : unit}{exercise.perSide && <small>por lado</small>}</th>{previous && <th scope="col">Copiar anterior</th>}</tr></thead>
+      <thead><tr><th scope="col">Serie</th><th scope="col">{loadLabel} (kg)</th><th scope="col">{unit === 'Repeticiones' && previous ? <abbr title="Repeticiones">Reps</abbr> : unit}{exercise.perSide && <small>por lado</small>}</th>{previous && <th scope="col">Anterior</th>}</tr></thead>
       <tbody>{rows.map(number => {
         const row = sets.find(set => set.number === number) ?? { number }
         return <SetRow key={exercise.id + ':' + number} row={row} unit={unit} loadLabel={loadLabel} last={number === rows[rows.length-1]} perSide={exercise.perSide}

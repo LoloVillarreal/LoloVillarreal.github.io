@@ -4,18 +4,15 @@
   background:var(--surface); color:var(--text); font-size:.875rem; font-weight:650;
   font-variant-numeric:tabular-nums; white-space:nowrap;
 }
-.training-session .rest-timer.rest-timer--compact {
-  flex-wrap:wrap; gap:.3rem .6rem; padding:.45rem .7rem; margin:.75rem 0;
-  border:1px solid var(--line); border-radius:14px; background:var(--surface2);
+.training-session .rest-timer.rest-timer--compact { display:block; min-width:0; padding:0; margin:0; background:none; }
+.rest-timer--compact .button-row.rest-actions { gap:4px; margin:0; }
+.rest-timer--compact .rest-toggle {
+  display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:4px;
+  min-height:44px; padding:4px 7px; border:1px solid var(--line); border-radius:12px;
+  background:var(--surface); color:var(--olive); font-size:.78rem; font-weight:650;
 }
-.rest-timer--compact .rest-readout {
-  display:flex; flex-wrap:wrap; align-items:center; gap:0 .45rem;
-}
-.rest-timer--compact .rest-readout .eyebrow {
-  margin:0; font-size:.8rem; font-weight:600; letter-spacing:0; text-transform:none;
-}
-.rest-timer--compact .rest-readout [role=timer] { font-size:1.15rem; letter-spacing:-.03em; margin:0; }
-.rest-timer--compact .rest-readout [role=status]:not(.sr-only) { flex-basis:100%; margin:.1rem 0 0; }
-.rest-timer--compact .rest-actions { gap:.25rem; }
-.rest-timer--compact .rest-actions .primary { min-height:44px; border-radius:12px; padding:.35rem .65rem; font-size:.85rem; }
-.rest-timer--compact .rest-actions .icon-button { height:44px; width:44px; background:transparent; }
+.rest-timer--compact .rest-toggle[data-running] { background:var(--surface2); border-color:var(--olive); }
+.rest-timer--compact .rest-toggle svg { flex:none; }
+.rest-timer--compact [role=timer] { color:var(--text); font-size:.84rem; line-height:1.2; margin:0; font-variant-numeric:tabular-nums; }
+.rest-timer--compact .rest-status { margin:2px 0 0; color:var(--muted); font-size:.72rem; }
+.rest-timer--compact .rest-actions .icon-button { min-width:44px; height:44px; background:transparent; }

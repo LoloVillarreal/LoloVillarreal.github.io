@@ -35,7 +35,6 @@
 @media(max-width:360px){.session-controls button{padding-inline:8px}}
 
 @media(max-width:500px){
-  .training-session-card .guided-top .guided-photo .exercise-photo-button { width:68px!important; height:68px; }
-  .training-session-card .guided-top { grid-template-columns:auto minmax(0,1fr); gap:.7rem; }
-  .training-session-card .training-session-dose { margin-top:.65rem; }
+  .training-session-card .guided-top .guided-photo .exercise-photo-button { width:48px!important; height:48px; }
+  .training-session-card .guided-top { grid-template-columns:auto minmax(0,1fr); gap:.5rem; }
 }

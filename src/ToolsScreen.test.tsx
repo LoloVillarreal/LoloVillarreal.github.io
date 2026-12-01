@@ -18,7 +18,7 @@ function Tools() {
   const [tool, setTool] = useState('')
   const [setup,setSetup]=useState(initialBarSetup)
   const sharedSetup={setup,setSetup}
-  return <ExerciseWeightProvider value={{calculator:<BarbellCalculator {...sharedSetup} showPlatesByTarget/>}}><ToolsScreen tool={tool} setTool={setTool} notify={vi.fn()} barCalculator={<BarbellCalculator {...sharedSetup}/>}/></ExerciseWeightProvider>
+  return <ExerciseWeightProvider value={{calculator:<BarbellCalculator {...sharedSetup}/>}}><ToolsScreen tool={tool} setTool={setTool} notify={vi.fn()} barCalculator={<BarbellCalculator {...sharedSetup}/>}/></ExerciseWeightProvider>
 }
 
 afterEach(() => { cleanup(); resetRest(); setRestPreset(90); vi.restoreAllMocks(); vi.useRealTimers() })
@@ -110,11 +110,16 @@ it('monta los discos al escribir el objetivo o completar el peso de la Smith, y 
   fireEvent.change(screen.getByLabelText('Peso de la barra (kg)'),{target:{value:'7,5'}})
   expect(screen.getByText('≈ 30 kg')).toBeTruthy()
   expect(screen.getByLabelText('Peso total').textContent).toBe('30 kg')
+  expect(within(screen.getByRole('region',{name:'Tu barra montada'})).getByText('1 × 10 kg + 1 × 1,25 kg')).toBeTruthy()
   fireEvent.change(field,{target:{value:'47,5'}})
   expect(screen.getByLabelText('Peso total').textContent).toBe('47,5 kg')
   fireEvent.click(screen.getByRole('button',{name:'Quitar dos discos de 20 kg'}))
-  expect((field as HTMLInputElement).value).toBe('')
+  expect((field as HTMLInputElement).value).toBe('47,5')
   expect(screen.getByLabelText('Peso total').textContent).toBe('7,5 kg')
+  expect(screen.getByText('Montaje manual')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button',{name:'Volver al objetivo'}))
+  expect(screen.getByLabelText('Peso total').textContent).toBe('47,5 kg')
+  expect(screen.queryByText('Montaje manual')).toBeNull()
 })
 
 it('abre una ficha pulsando su nombre y mantiene la búsqueda al volver', () => {

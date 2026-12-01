@@ -1,9 +1,9 @@
 .workspace .day-plan-editor {
-  --editor-gap: 16px;
+  --editor-gap: 12px;
+  --editor-padding: clamp(14px, 4vw, 22px);
   width: 100%;
   min-width: 0;
-  padding: clamp(16px, 4vw, 26px) !important;
-  scroll-margin-bottom: calc(100px + env(safe-area-inset-bottom));
+  padding: var(--editor-padding) !important;
 }
 .plan-editor-header {
   display: flex;
@@ -47,9 +47,19 @@
 .day-plan-editor .plan-editor-fold .routine-option { padding: 12px; min-height: 56px; }
 .day-plan-editor .plan-start-toggle { display: flex; align-items: center; gap: 10px; min-height: 44px; }
 .day-plan-editor .plan-start-toggle input { width: 18px; height: 18px; min-height: 0; margin: 0; }
-.day-plan-editor .plan-editor-footer { display: grid; gap: 8px; }
+.day-plan-editor .plan-editor-extra { display:grid; gap:8px; }
+.day-plan-editor .plan-editor-footer {
+  position:sticky; z-index:3; bottom:0; display:grid;
+  grid-template-columns:minmax(0,1fr); gap:4px;
+  margin:0 calc(-1 * var(--editor-padding)) calc(-1 * var(--editor-padding));
+  padding:8px var(--editor-padding);
+  border-top:1px solid var(--line); border-radius:0 0 18px 18px;
+  background:var(--sheet,var(--surface));
+}
 .day-plan-editor .plan-editor-footer p { margin: 0; font-size: 13px; }
-.plan-editor-footer button { width: 100%; min-height: 48px; scroll-margin-bottom: calc(108px + env(safe-area-inset-bottom)); }
+.plan-editor-footer button { width:100%; min-height:44px; }
+.day-plan-editor:has(.plan-editor-footer) :is(input,textarea,select,button):focus { scroll-margin-block-end:112px; }
+.fitness-viewport:has(.main-dock[hidden]) .plan-editor-footer { position:static; }
 @media(min-width:620px) {
   .plan-editor-cardio { grid-template-columns: minmax(0,2fr) minmax(0,1fr); align-items: end; }
 }
@@ -97,3 +107,24 @@
 .library-alternatives h3 { width:100%; margin:.35rem 0 0; font-size:.9rem; }
 .library-alternatives .secondary { min-height:44px; font-size:.85rem; }
 .library-alternatives details { width:100%; }
+.library-dialog > header { align-items:center; gap:8px; padding-block:8px; }
+.library-dialog h2:focus { outline:none; }
+.library-dialog > footer { gap:3px; padding-block:8px max(8px,env(safe-area-inset-bottom)); }
+.library-dialog .library-search { display:grid; gap:4px; }
+.library-dialog .library-search input,
+.library-dialog .library-select select{
+  box-sizing:border-box; display:block; min-width:0; width:100%; height:auto; min-height:44px;
+  padding:6px 9px; font-size:1rem;
+}
+.library-dialog .library-filters { grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; margin-block:4px 8px; }
+.library-dialog .library-filters label { min-width:0; display:grid; gap:4px; }
+.library-dialog .library-select { position:relative; min-width:0; }
+.library-dialog .library-select select { appearance:none; padding-inline-end:29px; text-overflow:ellipsis; }
+.library-dialog .library-select svg { position:absolute; inset-inline-end:8px; top:50%; translate:0 -50%; pointer-events:none; }
+.library-dialog .library-exercise .library-exercise-choice {
+  display:inline-flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:3px;
+  min-width:60px; min-height:44px; max-width:32%; border-radius:10px; padding:3px 4px;
+  border:1px solid var(--line); color:var(--olive); background:var(--surface);
+  font-weight:650; overflow-wrap:anywhere; text-align:center;
+}
+.library-dialog .library-exercise .library-exercise-choice[data-added] { background:var(--surface2); border-color:var(--olive); }
