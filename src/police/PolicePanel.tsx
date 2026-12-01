@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { useAccount } from '../lib/account'
 import SectionSwitch from '../SectionSwitch'
 import { CalendarDays, ChartNoAxesCombined, House, SlidersHorizontal, Coffee } from 'lucide-react'
-import { readPanel, saveItem, removeItem } from './client'
+import { readPanel, saveItem, removeItem, panelReadError, type PanelReadError } from './client'
 import { type Item, type Kind, type Timer, type Prefs, defaultPrefs, labels, dateInZone, duration, stats, coffeeStats, comparableKey, goalProgress, exportCsv } from './model'
 import { shortDate } from '../lib/dates'
 import { download } from '../lib/files'
@@ -15,6 +15,7 @@ import { TaskList, Goals, PlannerCalendar, CoffeePanel, tasksFor, taskDone } fro
 export default function PolicePanel({themeControl,onExit,onUpdateBlockedChange}:{themeControl:ReactNode;onExit:()=>void;onUpdateBlockedChange?:(blocked:boolean)=>void}){
  const account=useAccount(),session=account.session!
  const [items,setItems]=useState<Item[]>([]),[timer,setTimer]=useState<Timer|null>(null),[loaded,setLoaded]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState(''),[busy,setBusy]=useState(false),[tab,setTab]=useState('today'),[editor,setEditor]=useState<Item|null>(null),[now,setNow]=useState(Date.now()),[selectedDay,setSelectedDay]=useState(''),[taskFilter,setTaskFilter]=useState('all'),[history,setHistory]=useState<Kind>('study'),[limit,setLimit]=useState(20)
+ const [loadIssue,setLoadIssue]=useState<PanelReadError|null>(null)
  const [timerBlocked,setTimerBlocked]=useState(false)
  const [lastAddedCoffee,setLastAddedCoffee]=useState<string|null>(null)
  useEffect(()=>{
@@ -22,9 +23,28 @@ export default function PolicePanel({themeControl,onExit,onUpdateBlockedChange}:
  },[editor,busy,timerBlocked,onUpdateBlockedChange])
  useEffect(()=>()=>onUpdateBlockedChange?.(false),[onUpdateBlockedChange])
  const identity=useRef<string|null>(null),requestNumber=useRef(0),pendingCoffee=useRef<Item|null>(null),focusTimer=useRef(false)
- const refresh=useCallback(async()=>{const id=identity.current;if(!id)return;const request=++requestNumber.current;const data=await readPanel();if(identity.current!==id||request!==requestNumber.current)return;setItems(data.items);setTimer(data.timer);setNow(Date.now());setLoaded(true);setError('')},[])
+ const refresh=useCallback(async()=>{
+   const owner=identity.current
+   if(!owner)return
+   const request=++requestNumber.current
+   const isCurrent=()=>identity.current===owner && request===requestNumber.current
+   try{
+     const data=await readPanel()
+     if(!isCurrent())return
+     setItems(data.items);setTimer(data.timer);setNow(Date.now());setLoaded(true);setLoadIssue(null);setError('')
+   }catch(cause){
+     if(!isCurrent())return
+     const issue=panelReadError(cause)
+     if(issue.kind==='access'||issue.kind==='session'){
+       setLoaded(false);setItems([]);setTimer(null);setEditor(null);setTimerBlocked(false);setMessage('');setError('')
+     }
+     setLoadIssue(issue)
+     throw issue
+   }
+ },[])
+ const retry=useCallback(()=>{void refresh().catch(()=>{ /* The current request owns its visible status. */ })},[refresh])
  useEffect(()=>{identity.current=session.user.id;return()=>{identity.current=null}},[session.user.id])
- useEffect(()=>{if(!session)return;const reload=()=>{if(document.visibilityState==='visible')void refresh().catch(e=>setError(e.message))};reload();window.addEventListener('focus',reload);window.addEventListener('online',reload);document.addEventListener('visibilitychange',reload);const id=setInterval(reload,60000);return()=>{clearInterval(id);window.removeEventListener('focus',reload);window.removeEventListener('online',reload);document.removeEventListener('visibilitychange',reload)}},[session?.user.id,refresh])
+ useEffect(()=>{if(!session)return;const reload=()=>{if(document.visibilityState==='visible')retry()};reload();window.addEventListener('focus',reload);window.addEventListener('online',reload);document.addEventListener('visibilitychange',reload);const id=setInterval(reload,60000);return()=>{clearInterval(id);window.removeEventListener('focus',reload);window.removeEventListener('online',reload);document.removeEventListener('visibilitychange',reload)}},[session?.user.id,retry])
  useEffect(()=>{const id=setInterval(()=>setNow(Date.now()),60000);return()=>clearInterval(id)},[])
  useEffect(()=>{
    if(tab==='today' && focusTimer.current){
@@ -68,10 +88,17 @@ export default function PolicePanel({themeControl,onExit,onUpdateBlockedChange}:
  const filterEmptyText=taskFilter==='done'?'Todavía no hay tareas completadas para esta fecha.':
    taskFilter==='pending'?'No quedan tareas pendientes para esta fecha.':'No hay tareas para este día.'
  const exit=()=>{if(editor&&!confirm('Hay un formulario abierto. ¿Salir sin guardar sus cambios?'))return;onExit()}
- return <div className="police-panel"><header className="police-top"><span>PLAN Lolo & alexia</span><div className="header-actions">{themeControl}<SectionSwitch police onClick={exit}/></div></header><main className="police-main"><div className="police-title"><h1>Policía Nacional</h1></div>{error&&<div className="warning" role="alert">{error}{session&&<button className="secondary" onClick={()=>refresh().catch(e=>setError(e.message))}>Reintentar carga</button>}</div>}{message&&<p className="police-notice" role="status">{message}</p>}
+ return <div className="police-panel"><header className="police-top"><span>PLAN Lolo & alexia</span><div className="header-actions">{themeControl}<SectionSwitch police onClick={exit}/></div></header><main className="police-main"><div className="police-title"><h1>Policía Nacional</h1></div>{error&&error!==loadIssue?.message&&<div className="warning" role="alert">{error}</div>}{message&&<p className="police-notice" role="status">{message}</p>}
 
  {loaded&&session&&timer&&tab!=='today'&&!editor&&<button className="police-active" onClick={()=>{focusTimer.current=true;setTab('today')}}>● Cronómetro {timer.phase==='paused'?'en pausa':'activo'} · Ver sesión</button>}
- {!loaded?<section className="card"><p>Recuperando tu panel privado…</p><button className="secondary" onClick={()=>account.logout().catch(e=>setError(e.message))}>Cerrar sesión</button></section>:editor?<EntryEditor key={editor.id} item={editor} prefs={prefs} onClose={()=>setEditor(null)} onSave={async item=>{await saveItem(item,session.user.id,items.some(i=>i.id===item.id));await refresh();setMessage('Guardado en tu cuenta.')}}/>:<>
+ {loaded&&loadIssue&&<div className="warning" role="status">{loadIssue.message} Se muestra la última lectura. <button className="text-button" onClick={retry}>Reintentar</button></div>}
+ {!loaded?<section className="card police-load-state">
+   {loadIssue?<><div role="status"><h2>{loadIssue.message}</h2></div>
+     {loadIssue.kind==='session'&&<button className="primary" onClick={()=>account.logout().catch(e=>setError(e.message))}>Volver al inicio de sesión</button>}
+     {loadIssue.kind!=='access'&&loadIssue.kind!=='session'&&<button className="primary" onClick={retry}>Reintentar</button>}
+     <button className={loadIssue.kind==='access'?'primary':'text-button'} onClick={exit}>Volver a entrenamientos</button>
+   </>:<p role="status">Cargando tu panel…</p>}
+ </section>:editor?<EntryEditor key={editor.id} item={editor} prefs={prefs} onClose={()=>setEditor(null)} onSave={async item=>{await saveItem(item,session.user.id,items.some(i=>i.id===item.id));await refresh();setMessage('Guardado en tu cuenta.')}}/>:<>
  {tab==='today'&&<>
  <StudyTimer timer={timer} prefs={prefs} nextTask={nextTask?.payload.title} onUpdateBlockedChange={setTimerBlocked} onRefresh={refresh}/>
  <section className="police-hero"><p>{shortDate(today)} · Mi panel</p><h2>Mi avance de hoy</h2><div className="pn-summary"><div><small>Estudio de hoy</small><strong>{duration(summary.day)}</strong><span>Meta: {prefs.dailyHours} h</span></div><div><small>Tareas de hoy</small><strong>{doneToday} / {todayTasks.length}</strong><span>completadas</span></div></div><progress aria-label="Objetivo diario de estudio" value={summary.day} max={Math.max(1,prefs.dailyHours*3600)}/></section><div className="pn-shortcuts"><button onClick={()=>setTab('plan')}><CalendarDays/><strong>Mi agenda</strong><small>Calendario y tareas</small></button><button onClick={()=>setTab('progress')}><ChartNoAxesCombined/><strong>{duration(summary.week)}</strong><small>Estudio esta semana</small></button><button onClick={()=>setTab('coffee')}><Coffee/><strong>{coffee.today} cafés hoy</strong><small>Registrar mi pausa</small></button></div><Goals items={items} prefs={prefs} now={now} onAdd={()=>create('goal')} onEdit={setEditor}/><section className="card"><div className="police-heading"><h2>Mis tareas de hoy</h2><button className="secondary" onClick={()=>create('plan')}>＋ Nueva tarea</button></div><TaskList rows={todayTasks} {...taskActions}/><button className="text-button" onClick={()=>{setSelectedDay(today);setTab('plan')}}>Abrir agenda y pendientes →</button><p className="small-note">Completar tareas no añade horas: registra el estudio con el cronómetro o una sesión manual.</p></section><div className="police-quick"><button className="secondary" onClick={()=>create('study')}>＋ Sesión manual</button><button className="secondary" onClick={()=>setTab('coffee')}>☕ Mis cafés · {coffee.today} hoy</button><button className="secondary" onClick={()=>create('training')}>Registrar entrenamiento</button><button className="secondary" onClick={()=>create('checkin')}>Cómo estoy ahora</button></div><section className="card"><h2>Tu siguiente paso</h2>{prefs.motivation&&<blockquote>{prefs.motivation}</blockquote>}{prefs.examDate&&<p>{Math.max(0,Math.ceil((Date.parse(prefs.examDate+'T00:00:00Z')-Date.parse(today+'T00:00:00Z'))/86400000))} días hasta tu fecha personal · {shortDate(prefs.examDate)}</p>}{prefs.academyUrl?<a className="primary" href={prefs.academyUrl} target="_blank" rel="noopener noreferrer">Abrir mi academia ↗</a>:<button className="secondary" onClick={editPrefs}>Añadir enlace de mi academia</button>}<p className="small-note">La academia se abre fuera del panel. No guardamos sus credenciales.</p></section></>}

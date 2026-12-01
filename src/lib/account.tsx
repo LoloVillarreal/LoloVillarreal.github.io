@@ -27,6 +27,7 @@ type Account={
   session:Session|null;loading:boolean;saving:boolean;error:string;values:Record<string,unknown>
   confirmedValues:Record<string,unknown>
   set:(key:string,next:unknown|((previous:unknown)=>unknown))=>void
+  editConfirmed:(key:string,transform:(latest:unknown)=>unknown)=>Promise<void>
   flush:()=>Promise<void>;refresh:()=>Promise<void>;remove:(key:string)=>Promise<void>
   complete:boolean;getBackup:()=>Promise<Backup>
   restore:(data:Backup,beforeReplace:(current:Backup)=>void)=>Promise<void>;logout:()=>Promise<void>;discardAndReload:()=>Promise<void>
@@ -38,6 +39,8 @@ type PlanWrite = {user_id:string; key:string; value:{data:unknown}; version:numb
 export function AccountProvider({children}:{children:ReactNode}){
   const [session,setSession]=useState<Session|null>(null)
   const [loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[error,setError]=useState('')
+  const [editing,setEditing]=useState(false)
+  const activeEdit=useRef<symbol|null>(null)
   const [values,setValues]=useState<Record<string,unknown>>({})
   const [confirmedValues,setConfirmedValues]=useState<Record<string,unknown>>({})
   const current=useRef(values),versions=useRef(new Map<string,{version:number;updated_at:string}>()),pending=useRef(new Map<string,unknown>())
@@ -51,13 +54,13 @@ export function AccountProvider({children}:{children:ReactNode}){
     const user=owner.current
     if(!user)return
     const revision=generation.current,request=++loadNumber.current
-    const isCurrent=()=>owner.current===user&&revision===generation.current&&request===loadNumber.current&&!pending.current.size
+    const isCurrent=()=>owner.current===user&&revision===generation.current&&request===loadNumber.current&&!pending.current.size&&!activeEdit.current
     try{
       const rows=await readAccountPages(async after=>{
         if(!isCurrent())throw new Error('La cuenta cambió durante la lectura.')
         let query=supabase.from('plan_data').select('key,value,version,updated_at').eq('user_id',user)
         if(after!==null)query=query.gt('key',after)
-        const result=await query.order('key',{ascending:true}).limit(500)
+        const result=await query.order('key',{ascending:true}).retry(false).limit(500)
         if(result.error)throw result.error
         return result.data
       })
@@ -79,6 +82,7 @@ export function AccountProvider({children}:{children:ReactNode}){
     const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,next)=>{
       if(owner.current!==(next?.user.id??null)){
         unconfirmedWrite.current=null
+        activeEdit.current=null;setEditing(false)
         setConfirmedValues({})
         owner.current=next?.user.id??null;generation.current++;updateComplete(false);pending.current.clear();versions.current.clear();current.current={};setValues({});setLoading(!!next);setError('')
       }
@@ -149,9 +153,62 @@ export function AccountProvider({children}:{children:ReactNode}){
     current.current={...current.current,[key]:value};setValues(current.current);pending.current.set(key,value)
     void flush().catch(()=>{})
   }
+  // Edit a confirmed record against its current revision. A second device can
+  // win between the read and the write, so reapply the field-level edit to its result.
+  const editConfirmed=async(key:string,transform:(latest:unknown)=>unknown)=>{
+    const user=session?.user.id
+    if(!user||owner.current!==user)throw new Error('La sesión ha cambiado.')
+    if(pending.current.has(key))await flush()
+    if(owner.current!==user)throw new Error('La sesión ha cambiado.')
+    if(activeEdit.current)throw new Error('Hay otro cambio en curso. Vuelve a intentarlo.')
+    const edit=Symbol()
+    activeEdit.current=edit
+    generation.current++
+    setEditing(true)
+    const assertCurrent=()=>{
+      if(owner.current!==user||activeEdit.current!==edit)throw new Error('La sesión ha cambiado.')
+    }
+    const publish=(value:unknown,revision:{version:number;updated_at:string})=>{
+      versions.current.set(key,revision)
+      setConfirmedValues(records=>({...records,[key]:value}))
+      if(!pending.current.has(key)){
+        current.current={...current.current,[key]:value}
+        setValues(current.current)
+      }
+    }
+    try{
+      for(let attempt=0;attempt<3;attempt++){
+        const stored=await supabase.from('plan_data').select('value,version,updated_at').eq('user_id',user).eq('key',key).retry(false).maybeSingle()
+        assertCurrent()
+        if(stored.error)throw new Error('No se pudo consultar la versión guardada. Comprueba la conexión y reintenta.')
+        const latest=stored.data?.value?.data
+        const value=transform(latest)
+        if(stored.data&&samePreference(value,latest)){
+          publish(latest,stored.data)
+          return
+        }
+        const row:PlanWrite={user_id:user,key,value:{data:value},version:(stored.data?.version??0)+1,updated_at:new Date().toISOString()}
+        const written=stored.data
+          ?await supabase.from('plan_data').update(row).eq('user_id',user).eq('key',key).eq('version',stored.data.version).eq('updated_at',stored.data.updated_at).select('version,updated_at')
+          :await supabase.from('plan_data').insert(row).select('version,updated_at')
+        assertCurrent()
+        if(written.error&&written.error.code!=='23505')throw new Error('No se pudo confirmar el cambio. Tu edición sigue pendiente.')
+        if(written.data?.length===1){
+          publish(value,written.data[0])
+          return
+        }
+      }
+      throw new Error(conflict)
+    }finally{
+      if(activeEdit.current===edit){
+        activeEdit.current=null
+        setEditing(false)
+      }
+    }
+  }
   const refresh=async()=>{await flush();await load()}
   useEffect(()=>{
-    const sync=()=>{if(document.visibilityState==='visible'&&owner.current&&!pending.current.size&&!running.current)void load().catch(()=>{})}
+    const sync=()=>{if(document.visibilityState==='visible'&&owner.current&&!pending.current.size&&!running.current&&!activeEdit.current)void load().catch(()=>{})}
     const guard=(e:BeforeUnloadEvent)=>{if(pending.current.size){e.preventDefault();e.returnValue=''}}
     const online=()=>{void flush().then(()=>{if(!completeRef.current)sync()}).catch(()=>{})}
     const interval=window.setInterval(sync,60000)
@@ -200,7 +257,7 @@ export function AccountProvider({children}:{children:ReactNode}){
   }
   const logout=async()=>{await flush();const {error}=await supabase.auth.signOut({scope:'local'});if(error)throw error}
   const discardAndReload=async()=>{if(pending.current.size&&!confirm('¿Descartar los cambios que todavía no están sincronizados y cargar la versión de tu cuenta? Exporta antes si quieres conservarlos.'))return;unconfirmedWrite.current=null;pending.current.clear();await load()}
-  return <Context.Provider value={{session,loading,saving,error,values,confirmedValues,complete,getBackup,set,flush,refresh,remove,restore,logout,discardAndReload}}>{children}</Context.Provider>
+  return <Context.Provider value={{session,loading,saving:saving||editing,error,values,confirmedValues,complete,getBackup,set,editConfirmed,flush,refresh,remove,restore,logout,discardAndReload}}>{children}</Context.Provider>
 }
 
 export function useAccount(){const account=useContext(Context);if(!account)throw new Error('Falta AccountProvider');return account}

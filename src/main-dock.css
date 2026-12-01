@@ -36,7 +36,7 @@ body:has(dialog[open]) #fitness-scroll { overflow:hidden; }
   margin:0 0 max(4px, env(safe-area-inset-bottom, 0px));
   display: grid;
   /* Both halves use 2fr, keeping Home centred while the long tools label has room. */
-  grid-template-columns: minmax(0,1fr) minmax(0,1fr) minmax(44px,.8fr) minmax(0,1.3fr) minmax(44px,.7fr);
+  grid-template-columns: minmax(0,1fr) minmax(0,1fr) minmax(44px,.8fr) minmax(0,1.15fr) minmax(44px,.85fr);
   width: min(450px, calc(100% - 20px));
   max-width: calc(100% - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px) - 20px);
   height: auto;
@@ -113,7 +113,7 @@ body:has(dialog[open]) #fitness-scroll { overflow:hidden; }
     grid-template-columns: minmax(0,1fr) minmax(0,1fr) 44px minmax(0,1.3fr) minmax(44px,.7fr);
   }
 }
-.fitness-viewport > .main-dock .dock-home { justify-content: flex-end; padding-bottom: 8px; }
+.fitness-viewport > .main-dock .dock-home { justify-content: flex-end; padding-block: 29px 8px; }
 .main-dock .dock-home .dock-glyph {
   position: absolute;
   top: -25px;

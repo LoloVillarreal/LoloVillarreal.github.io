@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useSyncExternalStore } from 'react'
+import { attendanceEntryValid, type Attendance } from './attendance'
+import { samePreference } from './fitness-preferences'
+import { trainingEntryValid, type TrainingPlan } from './training-plan'
+import { finishWorkoutRest } from './rest-clock'
 import { validDate } from './dates'
 import { readSetLog, replaceSet, type SetEntry, type SetLog } from './workout-sets'
 
 export type SessionClock = { startedAt: number; elapsedMs: number; runningSince: number | null }
-export type GuidePosition = { date: string; index: number; exerciseId?:string; clock?: SessionClock; setLog?: SetLog }
+export type GuidePosition = { date: string; index: number; exerciseId?:string; clock?: SessionClock; setLog?: SetLog; plan?:TrainingPlan; submission?:Attendance }
 type Bookmark = GuidePosition & { open: boolean }
 const memory = new Map<string, string | null>()
 const bookmarkKey = (owner: string) => 'la-guide:' + owner
@@ -11,6 +15,25 @@ const bookmarkKey = (owner: string) => 'la-guide:' + owner
 function storedValue(key: string): string | null {
   if (memory.has(key)) return memory.get(key) ?? null
   try { return localStorage.getItem(key) } catch { return null }
+}
+
+export function ownsConfirmedReceipt(bookmark:GuidePosition|null, receipt:unknown) {
+  return !!bookmark?.submission && attendanceEntryValid('attendance:'+bookmark.date,receipt) && samePreference(receipt,bookmark.submission)
+}
+
+// Old installations kept only a cursor. It is safe to retire one when the day already has a receipt.
+export function canCloseConfirmed(bookmark:GuidePosition|null, receipt:unknown) {
+  if(!bookmark || !attendanceEntryValid('attendance:'+bookmark.date,receipt))return false
+  return ownsConfirmedReceipt(bookmark,receipt) || !(bookmark.clock || bookmark.setLog || bookmark.plan || bookmark.submission)
+}
+
+function cachedPlan(date:string, plan:unknown) {
+  if(!trainingEntryValid('training:'+date,plan)||plan.type==='recovery')return undefined
+  return {...plan,notes:''}
+}
+
+export function workoutClockKey(position:Pick<GuidePosition,'date'|'clock'>) {
+  return position.date+':'+(position.clock?.startedAt??'legacy')
 }
 
 function bookmarkFrom(raw: string | null): Bookmark | null {
@@ -21,7 +44,9 @@ function bookmarkFrom(raw: string | null): Bookmark | null {
         saved.index < 0 || saved.index >= 30 || typeof saved.open !== 'boolean') return null
     const {date, index, open, clock} = saved
     const exerciseId=typeof saved.exerciseId==='string' && saved.exerciseId.length<=160?saved.exerciseId:undefined
-    const location={date,index,open,...(exerciseId&&{exerciseId})}
+    const plan=cachedPlan(date,saved.plan)
+    const submission=attendanceEntryValid('attendance:'+date,saved.submission)?saved.submission:undefined
+    const location={date,index,open,...(exerciseId&&{exerciseId}),...(plan&&{plan}),...(submission&&{submission})}
     const validClock = clock && Number.isSafeInteger(clock.startedAt) && clock.startedAt >= 0 &&
       Number.isSafeInteger(clock.elapsedMs) && clock.elapsedMs >= 0 &&
       (clock.runningSince === null || Number.isSafeInteger(clock.runningSince) && clock.runningSince >= 0)
@@ -98,6 +123,13 @@ export function useGuidePosition(owner?: string) {
   }, [key])
   const raw = useSyncExternalStore(subscribe, () => key ? storedValue(key) : null, () => null)
   const bookmark = useMemo(() => bookmarkFrom(raw), [raw])
+  const previousWorkout = useRef<{owner:string;id:string}|null>(null)
+  const workout = bookmark ? workoutClockKey(bookmark) : null
+  useEffect(()=>{
+    const previous=previousWorkout.current
+    if(previous && previous.owner===owner && previous.id!==workout)finishWorkoutRest(previous.id)
+    previousWorkout.current=workout&&owner?{owner,id:workout}:null
+  },[owner,workout])
   // A single click can issue two commands before React renders, e.g. resume and reopen.
   const lastCommand = useRef<{raw: string | null; value: Bookmark | null}>()
   useLayoutEffect(() => { lastCommand.current = undefined }, [raw, scope])
@@ -131,8 +163,24 @@ export function useGuidePosition(owner?: string) {
         if (expectedStartedAt !== undefined && (!current || (current.clock?.startedAt ?? null) !== expectedStartedAt)) return current
         // Moving the cursor after saving an edit must preserve even a legacy session without a clock.
         const clock=expectedStartedAt!==undefined?current?.clock:current?.clock??startedClock(Date.now())
-        return {...current, date: position.date, index: position.index, exerciseId:position.exerciseId, open: true, clock}
+        return {...current, ...(position.plan && {plan:cachedPlan(position.date,position.plan)}), date: position.date, index: position.index, exerciseId:position.exerciseId, open: true, clock}
       })
+    },
+    rememberPlan(date:string,startedAt:number|null,plan:TrainingPlan){
+      const snapshot=cachedPlan(date,plan)
+      if(!snapshot)return false
+      return change(current=>current?.date===date && (current.clock?.startedAt??null)===startedAt && !samePreference(current.plan,snapshot)
+        ? {...current,plan:snapshot,submission:undefined}:current)
+    },
+    rememberSubmission(date:string,startedAt:number|null,receipt:Attendance, expectedSets?:SetLog){
+      if(!attendanceEntryValid('attendance:'+date,receipt))return false
+      let accepted=false
+      change(current=>{
+        if(current?.date!==date || (current.clock?.startedAt??null)!==startedAt || !samePreference(current.setLog,expectedSets))return current
+        accepted=true
+        return samePreference(receipt,current.submission)?current:{...current,submission:receipt}
+      })
+      return accepted
     },
     updateSet(date: string, startedAt: number, exerciseId: string, entry: SetEntry) {
       let accepted = false
@@ -141,7 +189,7 @@ export function useGuidePosition(owner?: string) {
         const setLog = replaceSet(current.setLog, exerciseId, entry)
         if (setLog === false) return current
         accepted = true
-        return setLog === current.setLog ? current : {...current, setLog}
+        return setLog === current.setLog ? current : {...current, setLog,submission:undefined}
       })
       return accepted
     },
@@ -157,13 +205,15 @@ export function useGuidePosition(owner?: string) {
         if (current?.date !== date || current.clock?.runningSince != null) return current
         const now = Date.now()
         const clock = current.clock ? {...current.clock, runningSince: now} : startedClock(now)
-        return {...current, clock}
+        return {...current, clock, submission:undefined}
       })
     },
-    finish(date: string, expectedStartedAt?: number | null) {
+    finish(date: string, expectedStartedAt?: number | null, confirmedReceipt?:unknown) {
       return change(current => {
         if (current?.date !== date ||
-            expectedStartedAt !== undefined && expectedStartedAt !== (current.clock?.startedAt ?? null)) return current
+            expectedStartedAt !== undefined && expectedStartedAt !== (current.clock?.startedAt ?? null) ||
+            confirmedReceipt!==undefined && !canCloseConfirmed(current,confirmedReceipt)) return current
+        finishWorkoutRest(workoutClockKey(current))
         return null
       })
     }

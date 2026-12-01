@@ -1,3 +1,4 @@
+import { weightFormat as number } from './lib/weight-format'
 import { useMemo, useState } from 'react'
 import { Activity, CalendarDays, ChevronRight, Dumbbell } from 'lucide-react'
 import type { Exercise } from './types'
@@ -15,7 +16,6 @@ import {
 } from './lib/training-insights'
 import './training-insights.css'
 
-const number = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2 })
 const weekday = new Intl.DateTimeFormat('es-ES', { weekday: 'short' })
 const numericDate = new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'numeric' })
 const dayMonthYear = new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'short', year: 'numeric' })
@@ -324,9 +324,8 @@ function ExercisesOverview({
       Boolean(initialExercise.perSide),
     )
   const [selected, setSelected] = useState(requestedKey ?? '')
-  const history =
-    histories.find((item) => item.key === selected) ??
-    (selected && selected === requestedKey ? undefined : histories[0])
+  const defaultHistory = histories.find(item => !start || item.days.some(day => day.date >= start)) ?? histories[0]
+  const history = selected ? histories.find(item => item.key === selected) : defaultHistory
   const key = history?.key ?? requestedKey
   const visible = history?.days.filter((day) => !start || day.date >= start) ?? []
   if (!histories.length && !initialExercise)

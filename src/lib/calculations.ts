@@ -1,3 +1,5 @@
+import { isoDate, validDate } from './dates'
+import { compareHipMarks, type HipMark } from './hip-goal'
 import { foods } from '../data/nutrition'
 import { workoutDays } from '../data/training'
 import type { Meal, MenuDay, ProgressLog, SetLog, WorkoutLog } from '../types'
@@ -38,8 +40,8 @@ export function carbsForCalories(calories:number,protein:number,fat:number) {
   return Math.max(0,remaining/4)
 }
 
-export function movingAverage(logs:ProgressLog[], window=3) {
-  const weighted=logs.filter(x=>typeof x.weight==='number').sort((a,b)=>a.date.localeCompare(b.date))
+export function movingAverage(logs:ProgressLog[], window=3, today=isoDate()) {
+  const weighted=logs.filter(x=>validDate(x.date)&&x.date<=today&&typeof x.weight==='number'&&Number.isFinite(x.weight)&&x.weight>0).sort((a,b)=>a.date.localeCompare(b.date))
   return weighted.map((item,index)=>{
     const values=weighted.slice(Math.max(0,index-window+1),index+1).map(x=>x.weight as number)
     return {...item,average:values.reduce((a,b)=>a+b,0)/values.length}
@@ -47,9 +49,9 @@ export function movingAverage(logs:ProgressLog[], window=3) {
 }
 
 export function hipThrustProgress(logs:ProgressLog[]){
-  const history=logs.filter(x=>typeof x.hipThrustKg==='number'&&Number.isFinite(x.hipThrustKg)&&x.hipThrustKg>=0).sort((a,b)=>a.date.localeCompare(b.date))
+  const history=logs.filter((x):x is HipMark=>typeof x.hipThrustKg==='number'&&Number.isFinite(x.hipThrustKg)&&x.hipThrustKg>=0).sort((a,b)=>a.date.localeCompare(b.date))
   const first=history[0],latest=history[history.length-1]
-  const best=history.reduce<ProgressLog|undefined>((record,entry)=>!record||entry.hipThrustKg!>record.hipThrustKg!?entry:record,undefined)
+  const best=history.reduce<HipMark|undefined>((record,entry)=>!record||compareHipMarks(entry,record)>0?entry:record,undefined)
   return {history,first,latest,best,gain:best&&first?best.hipThrustKg!-first.hipThrustKg!:0}
 }
 

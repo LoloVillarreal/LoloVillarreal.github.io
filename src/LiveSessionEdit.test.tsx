@@ -12,7 +12,7 @@ import { type Attendance } from './lib/attendance'
 
 const account=vi.hoisted(()=>({
   session:{user:{id:'local-editor-fixture'}},values:{} as Record<string,unknown>,confirmedValues:{} as Record<string,unknown>,
-  complete:true,loading:false,saving:false,error:'',set:vi.fn(),flush:vi.fn(),remove:vi.fn()
+  complete:true,loading:false,saving:false,error:'',set:vi.fn(),flush:vi.fn(),remove:vi.fn(),editConfirmed:vi.fn()
 }))
 vi.mock('./lib/account',()=>({useAccount:()=>account,AccountGate:({children}:{children:ReactNode})=>children}))
 vi.mock('./lib/storage',async original=>({...await original<typeof import('./lib/storage')>(),useStored:()=>[1,vi.fn()]}))
@@ -38,11 +38,17 @@ beforeEach(()=>{
   vi.useFakeTimers({toFake:['Date']})
   vi.setSystemTime(new Date(date+'T12:00:00'))
   localStorage.clear()
+  account.complete=true;account.loading=false;account.saving=false;account.error=''
+  account.session.user.id='local-editor-fixture'
   const original=planFromRoutine(workoutDays[0])
   original.exercises=original.exercises.slice(0,2)
   account.values={[key]:original}
   account.confirmedValues={[key]:original}
   account.flush.mockReset().mockResolvedValue(undefined)
+  account.editConfirmed.mockReset().mockImplementation(async(name,transform)=>{
+    const next=transform(account.confirmedValues[name])
+    account.values[name]=account.confirmedValues[name]=next
+  })
   account.set.mockReset().mockImplementation((name,value)=>{
     const next=typeof value==='function'?value(account.values[name]):value
     account.values[name]=next;account.confirmedValues[name]=next
@@ -203,4 +209,144 @@ it('editar un marcador antiguo conserva el tiempo sin medir hasta que se inicie 
   expect(button('Iniciar cronómetro')).toBeTruthy()
   expect(bookmark()).not.toHaveProperty('clock')
   expect(bookmark()).toMatchObject({index:1,exerciseId:hip.id})
+})
+
+it('un registro diferente del mismo día conserva el borrador local hasta una decisión explícita',()=>{
+  const view=begin()
+  fireEvent.change(screen.getByLabelText('Peso en kg, serie 1'),{target:{value:'37,5'}})
+  fireEvent.change(screen.getByLabelText('Repeticiones, serie 1'),{target:{value:'11'}})
+  const before=bookmark(),entryKey='attendance:'+date
+  const external={date,type:'strength',title:'Otra sesión de muestra',completedAt:date+'T11:04:00Z',exerciseNames:[plank.name]}
+  account.confirmedValues[entryKey]=account.values[entryKey]=external
+  view.rerender(<Guide/>)
+  const panel=screen.getByRole('region',{name:'Revisar el borrador'})
+  expect(panel.textContent).toContain('37,5 kg · 11 reps')
+  expect(panel.textContent).toContain('Otra sesión de muestra')
+  expect(bookmark()).toMatchObject({setLog:before.setLog,clock:{runningSince:null,startedAt:before.clock.startedAt}})
+  click('Descartar borrador de este dispositivo');click('Conservar borrador')
+  expect(bookmark().setLog).toEqual(before.setLog)
+  view.unmount()
+  render(<Guide/>)
+  click('Descartar borrador de este dispositivo');click('Confirmar descarte local')
+  expect(localStorage.getItem(ownerKey)).toBeNull()
+  expect(account.values[entryKey]).toEqual(external)
+  expect(account.set).not.toHaveBeenCalled()
+  expect(account.remove).not.toHaveBeenCalled()
+})
+
+it('recarga sin red solo la rutina activa del propietario y conserva series y posición',()=>{
+  plan().notes='Nota privada del día de ejemplo'
+  const view=begin()
+  click('Siguiente ejercicio '+rdl.name)
+  fireEvent.change(screen.getByLabelText('Repeticiones, serie 1'),{target:{value:'8'}})
+  expect(bookmark().plan).toMatchObject({notes:'',exercises:plan().exercises})
+  view.unmount()
+  account.values={};account.confirmedValues={};account.complete=false;account.loading=true
+  Object.defineProperty(navigator,'onLine',{configurable:true,value:false})
+  const restored=render(<Guide/>)
+  expect(screen.getByRole('heading',{name:rdl.name})).toBeTruthy()
+  expect((screen.getByLabelText('Repeticiones, serie 1') as HTMLInputElement).value).toBe('8')
+  expect(screen.getByText(/Rutina disponible en este dispositivo/)).toBeTruthy()
+  expect(screen.queryByRole('button',{name:'Editar ejercicios'})).toBeNull()
+  fireEvent.change(screen.getByLabelText('Peso en kg, serie 1'),{target:{value:'15'}})
+  expect(bookmark().setLog[rdl.id]).toEqual([{number:1,amount:8,kg:15}])
+  account.session.user.id='otro-propietario'
+  restored.rerender(<Guide/>)
+  expect(screen.queryByRole('heading',{name:rdl.name})).toBeNull()
+  expect(screen.queryByRole('region',{name:'Mis series'})).toBeNull()
+  expect(account.set).not.toHaveBeenCalled()
+})
+
+it('termina sin red, conserva un resumen privado tras recargar, permite seguir y lo envía una sola vez',async()=>{
+  const view=begin()
+  fireEvent.change(screen.getByLabelText('Repeticiones, serie 1'),{target:{value:'11'}})
+  Object.defineProperty(navigator,'onLine',{configurable:true,value:false})
+  act(()=>window.dispatchEvent(new Event('offline')))
+  click('Finalizar')
+  click('Seguir entrenando')
+  expect(bookmark().clock.runningSince).toBeTypeOf('number')
+  vi.setSystemTime(new Date(date+'T12:06:00'))
+  click('Finalizar');click('Terminar y guardar aquí')
+  expect(screen.getByRole('region',{name:'Resumen pendiente'}).textContent).toContain('11 reps')
+  expect(bookmark().clock.runningSince).toBeNull()
+  expect(bookmark().submission.durationSeconds).toBe(360)
+  expect(account.values['attendance:'+date]).toBeUndefined()
+  view.unmount()
+  const restored=render(<Guide/>)
+  expect((button('Enviar resumen a mi cuenta') as HTMLButtonElement).disabled).toBe(true)
+  vi.setSystemTime(new Date(date+'T12:15:00'))
+  click('Seguir entrenando')
+  expect(bookmark().submission).toBeUndefined()
+  expect(bookmark().clock.elapsedMs).toBe(360000)
+  vi.setSystemTime(new Date(date+'T12:16:00'))
+  click('Finalizar');click('Terminar y guardar aquí')
+  const snapshot=bookmark().submission
+  Object.defineProperty(navigator,'onLine',{configurable:true,value:true})
+  act(()=>window.dispatchEvent(new Event('online')))
+  expect(account.editConfirmed).not.toHaveBeenCalled()
+  await act(async()=>click('Enviar resumen a mi cuenta'))
+  restored.rerender(<Guide/>)
+  expect(account.values['attendance:'+date]).toEqual(snapshot)
+  expect(snapshot.durationSeconds).toBe(420)
+  expect(localStorage.getItem(ownerKey)).toBeNull()
+  expect(account.editConfirmed).toHaveBeenCalledTimes(1)
+})
+
+it('la alternativa directa abre el editor, permite cancelar y solo cambia el plan al guardar',async()=>{
+  begin()
+  const original=plan().exercises.map(item=>item.exerciseId)
+  click('Cambiar este ejercicio')
+  const alternatives=within(screen.getByRole('region',{name:'Alternativas sugeridas'}))
+  fireEvent.click(alternatives.getAllByRole('button')[0])
+  expect(plan().exercises.map(item=>item.exerciseId)).toEqual(original)
+  vi.spyOn(window,'confirm').mockReturnValue(true)
+  click('Volver')
+  expect(screen.getByRole('heading',{name:hip.name})).toBeTruthy()
+  click('Cambiar este ejercicio')
+  const next=within(screen.getByRole('region',{name:'Alternativas sugeridas'})).getAllByRole('button')[0]
+  fireEvent.click(next)
+  await act(async()=>click('Guardar y volver al entrenamiento'))
+  expect(plan().exercises[0].exerciseId).not.toBe(original[0])
+  expect(bookmark().exerciseId).toBe(plan().exercises[0].exerciseId)
+  expect(account.values['attendance:'+date]).toBeUndefined()
+})
+
+it('distingue la lista del plan pendiente de la confirmada en la sesión y al minimizar',()=>{
+  const view=begin()
+  const original=plan()
+  account.values[key]={...original,exercises:original.exercises.slice(0,1)}
+  account.error='No se pudo guardar'
+  view.rerender(<Guide/>)
+  expect(screen.getByText(/Cambios del plan pendientes/)).toBeTruthy()
+  click('Minimizar')
+  expect(button('Reintentar guardado del plan')).toBeTruthy()
+  expect(bookmark().plan.exercises).toHaveLength(2)
+  account.confirmedValues[key]=account.values[key];account.error=''
+  view.rerender(<Guide/>)
+  expect(screen.queryByRole('button',{name:'Reintentar guardado del plan'})).toBeNull()
+  expect(bookmark().plan.exercises).toHaveLength(1)
+})
+
+it('al enviar un resumen diferido comprueba primero si otro dispositivo ya registró ese día',async()=>{
+  const view=begin()
+  fireEvent.change(screen.getByLabelText('Repeticiones, serie 1'),{target:{value:'13'}})
+  Object.defineProperty(navigator,'onLine',{configurable:true,value:false})
+  act(()=>window.dispatchEvent(new Event('offline')))
+  click('Finalizar');click('Terminar y guardar aquí')
+  const local=bookmark().submission
+  Object.defineProperty(navigator,'onLine',{configurable:true,value:true})
+  act(()=>window.dispatchEvent(new Event('online')))
+  const other={date,type:'strength',title:'Registro desde otro dispositivo',completedAt:date+'T12:06:20Z',exerciseNames:[plank.name]}
+  account.editConfirmed.mockImplementationOnce(async(name,transform)=>{
+    const kept=transform(other)
+    expect(kept).toBe(other)
+    account.confirmedValues[name]=account.values[name]=kept
+  })
+  await act(async()=>click('Enviar resumen a mi cuenta'))
+  view.rerender(<Guide/>)
+  const detail=screen.getByRole('region',{name:'Revisar el borrador'})
+  expect(detail.textContent).toContain('13 reps')
+  expect(detail.textContent).toContain(other.title)
+  expect(bookmark().submission).toEqual(local)
+  expect(account.values['attendance:'+date]).toBe(other)
 })

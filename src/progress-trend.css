@@ -26,3 +26,7 @@
   .trend-values,.trend-marker { stroke:Highlight; }
   .trend-mean,.trend-marker-line,.trend-gridline { stroke:CanvasText; }
 }
+
+.progress-trend .trend-goal { stroke: var(--coral); stroke-width: 1.5; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; }
+.progress-trend .trend-open-date { display: block; min-height: 44px; margin-inline: auto; }
+.progress-trend .trend-goal-difference { text-align: center; margin: 6px 0 0; }

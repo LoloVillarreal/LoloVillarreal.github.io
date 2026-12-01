@@ -1,20 +1,48 @@
 import { supabase as policeClient } from '../lib/account'
 import { type Item, validateItem } from './model'
 export { supabase as policeClient } from '../lib/account'
+const panelMessages = {
+  access: 'Esta cuenta no tiene acceso al panel.',
+  session: 'Tu sesión necesita renovarse.',
+  connection: 'Sin conexión con el panel.',
+  records: 'Hay un registro que necesita revisión.',
+  service: 'No se pudo cargar el panel.',
+}
+export class PanelReadError extends Error {
+  constructor(readonly kind:keyof typeof panelMessages){ super(panelMessages[kind]) }
+}
+export function panelReadError(cause:unknown,status?:number){
+  if(cause instanceof PanelReadError)return cause
+  if(status===401)return new PanelReadError('session')
+  if(status===403)return new PanelReadError('access')
+  if(status===0 || navigator.onLine===false || cause instanceof TypeError || (cause instanceof Error && cause.name==='AuthRetryableFetchError'))return new PanelReadError('connection')
+  return new PanelReadError('service')
+}
 export async function readPanel(){
-  const {data:{session},error}=await policeClient.auth.getSession();if(error||!session)throw Error('Inicia sesión para recuperar tu panel.')
+  const {data:{session},error}=await policeClient.auth.getSession()
+  if(error)throw panelReadError(error,error.status)
+  if(!session)throw new PanelReadError('session')
   const user=session.user
-  const [member,timer,first]=await Promise.all([
-    policeClient.from('police_members').select('alias').eq('user_id',user.id).maybeSingle().retry(false),
+  const member=await policeClient.from('police_members').select('alias').eq('user_id',user.id).maybeSingle().retry(false)
+  if(member.error)throw panelReadError(member.error,member.status)
+  if(!member.data)throw new PanelReadError('access')
+  const [timer,first]=await Promise.all([
     policeClient.from('police_timers').select('*').maybeSingle().retry(false),
     policeClient.from('police_records').select('id,kind,day,payload,version').order('id').range(0,499).retry(false)
   ])
-  if(member.error)throw member.error
-  if(!member.data)throw Error('Esta cuenta no tiene acceso al panel.')
-  if(timer.error)throw timer.error
+  if(timer.error)throw panelReadError(timer.error,timer.status)
   const items:Item[]=[]
   let page=0,result=first
-  for(;;){if(result.error)throw result.error;for(const item of result.data){if(!validateItem(item as Item))throw Error('Hay un registro que necesita revisión. No se han cambiado tus datos.');items.push(item as Item)}if(result.data.length<500)break;page++;result=await policeClient.from('police_records').select('id,kind,day,payload,version').order('id').range(page*500,page*500+499).retry(false)}
+  for(;;){
+    if(result.error)throw panelReadError(result.error,result.status)
+    for(const item of result.data){
+      if(!validateItem(item as Item))throw new PanelReadError('records')
+      items.push(item as Item)
+    }
+    if(result.data.length<500)break
+    page++
+    result=await policeClient.from('police_records').select('id,kind,day,payload,version').order('id').range(page*500,page*500+499).retry(false)
+  }
   return {items,timer:timer.data,userId:user.id}
 }
 export async function saveItem(item:Item,userId:string,existing:boolean){

@@ -50,3 +50,10 @@ it('deriva marcas reales de barra sin mezclar máquina, lado, fechas futuras ni 
   expect(goalComparison({kg:42,reps:9},marks).achieved).toBe(marks[0])
   expect(goalComparison({kg:50,reps:9},marks).achieved).toBeUndefined()
 })
+
+it('la gráfica reconoce la meta alcanzada por otra serie de la misma sesión',async()=>{
+  const {hipGoalDayStatus,hipMarksThrough}=await import('./hip-goal')
+  const date='2026-11-30',goal={kg:50,reps:8}
+  expect(hipGoalDayStatus(goal,hipMarksThrough([mark(date,55,3),mark(date,50,8)],date))).toBe('Meta alcanzada en esta sesión.')
+  expect(hipGoalDayStatus(goal,hipMarksThrough([mark(date,55,3),mark(date,50,7)],date))).toBe('1 repetición para la meta con la carga objetivo.')
+})

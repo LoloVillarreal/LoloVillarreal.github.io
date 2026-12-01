@@ -114,3 +114,13 @@ describe('descanso en la guía',()=>{
     expect(sessionStorage.getItem('la-rest-clock:'+user.id)).toBeNull()
   })
 })
+
+it('conserva el descanso entre ejercicios de una sesión y lo limpia cuando cambia el entrenamiento',()=>{
+  const timer=render(<RestTimer seconds={90} workout="sesion-uno" compact/>)
+  fireEvent.click(screen.getByRole('button',{name:'Empezar descanso'}))
+  timer.rerender(<RestTimer seconds={60} workout="sesion-uno" compact/>)
+  expect(screen.getByRole('button',{name:'Pausar descanso'})).toBeTruthy()
+  timer.rerender(<RestTimer seconds={120} workout="sesion-dos" compact/>)
+  expect(screen.getByRole('button',{name:'Empezar descanso'})).toBeTruthy()
+  expect(screen.getByRole('timer',{name:'Tiempo de descanso'}).textContent).toBe('2:00')
+})

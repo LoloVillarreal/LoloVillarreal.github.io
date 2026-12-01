@@ -50,7 +50,10 @@ it('mantiene las ideas de comida como guía opcional y vuelve al tipo de comida 
   const dinner=screen.getByText('Salmón, patata y verdura').closest('details')!
   fireEvent.click(dinner.querySelector('summary')!)
   expect(dinner.open).toBe(true)
-  expect(within(dinner).getByRole('heading',{name:'Alternativas'})).toBeTruthy()
+  const swaps=within(dinner).getByText('Alternativas').closest('details')!
+  expect(swaps.open).toBe(false)
+  fireEvent.click(swaps.querySelector('summary')!)
+  expect(swaps.open).toBe(true)
   fireEvent.click(screen.getByText('Menú semanal de referencia'))
   expect(within(screen.getByLabelText('Día del menú')).getAllByRole('option')).toHaveLength(7)
   fireEvent.click(screen.getByRole('button',{name:'Todas las herramientas'}))

@@ -3,6 +3,7 @@ import { ChevronDown, Ellipsis, Flag, Pause, Play, Timer } from 'lucide-react'
 import { AttendanceControl } from './TrainingCalendar'
 import { elapsedSeconds, formatSessionDuration, useElapsedSeconds, type SessionClock } from './lib/guide-position'
 import type { WorkoutDay } from './types'
+import type { Attendance } from './lib/attendance'
 import type { SetLog } from './lib/workout-sets'
 import './active-session.css'
 
@@ -24,10 +25,12 @@ type Props = {
   discard: () => void
   onRegistered: () => void
   notify: (message: string) => void
+  submission?:Attendance
+  prepareSubmission?:(receipt:Attendance)=>boolean
   pendingSave: boolean
 }
 
-export function ActiveSessionControls({day,date,cardioActivity,setLog,clock,review,setReview,pause,resume,minimize,continueWorkout,unavailable,discard,onRegistered,notify,pendingSave}:Props) {
+export function ActiveSessionControls({day,date,cardioActivity,setLog,clock,review,setReview,pause,resume,minimize,continueWorkout,unavailable,discard,onRegistered,notify,pendingSave,submission,prepareSubmission}:Props) {
   const seconds = useElapsedSeconds(clock)
   const paused = clock?.runningSince === null
   const state = paused ? 'Entrenamiento en pausa' : 'Entrenamiento en curso'
@@ -116,7 +119,7 @@ export function ActiveSessionControls({day,date,cardioActivity,setLog,clock,revi
         {day.type==='strength'&&setLog&&<span>Series anotadas <b>{Object.values(setLog).reduce((n,rows)=>n+rows.length,0)}</b></span>}</div>}
       <div className="live-review-actions">
         {review==='finish'&&<AttendanceControl date={date} day={day} cardioActivity={cardioActivity} setLog={setLog} notify={notify} finishGuide onRegistered={onRegistered}
-          sessionReview={{stopClock,setBusy:setSaving}}/>}
+          sessionReview={{stopClock,setBusy:setSaving,submission,prepare:prepareSubmission}}/>}
         <button type="button" ref={stay} className={review==='discard'?'primary full':'secondary full'} disabled={saving} onClick={()=>setReview(null)}>
           {paused?'Volver a la sesión':'Seguir entrenando'}
         </button>

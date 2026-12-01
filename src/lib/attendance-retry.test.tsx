@@ -13,7 +13,7 @@ vi.mock('@supabase/supabase-js',()=>({
     }},
     from:()=>{
       const query={
-        eq:()=>query,gt:()=>query,order:()=>query,select:()=>query,
+        eq:()=>query,gt:()=>query,order:()=>query,select:()=>query,retry:()=>query,
         limit:async()=>({data:[],error:null}),maybeSingle:fake.receipt,
         insert:()=>({select:fake.insert})
       }

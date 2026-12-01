@@ -3,7 +3,7 @@ import 'fake-indexeddb/auto'
 import { useState } from 'react'
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { AttendanceControl } from './TrainingCalendar'
+import { AttendanceControl, TrainingCalendar } from './TrainingCalendar'
 import { useGuidePosition } from './lib/guide-position'
 import { workoutDays } from './data/training'
 import { TrainingScreen } from './screens'
@@ -27,7 +27,7 @@ beforeEach(()=>{
   HTMLDialogElement.prototype.close=function(){this.removeAttribute('open')}
   HTMLElement.prototype.scrollIntoView=vi.fn()
   account.flush.mockReset().mockResolvedValue(undefined)
-  account.set.mockReset().mockImplementation((key:string,value:unknown)=>{account.values[key]=value})
+  account.set.mockReset().mockImplementation((key:string,value:unknown)=>{account.values[key]=typeof value==='function'?value(account.values[key]):value})
   Object.defineProperty(navigator,'onLine',{configurable:true,value:true})
 })
 afterEach(()=>{cleanup();vi.useRealTimers();Object.defineProperty(navigator,'onLine',{configurable:true,value:true})})
@@ -287,4 +287,20 @@ it('a future date and Wednesday strength never show the registration action',()=
   expect(screen.queryByRole('button',{name:'Terminar y registrar'})).toBe(null)
   rerender(<AttendanceControl {...props} date="2026-10-21"/>)
   expect(screen.queryByRole('button',{name:'Terminar y registrar'})).toBe(null)
+})
+
+it('un mes sin cargar muestra el estado desconocido y los recibos confirmados, sin inventar ceros',()=>{
+  try{
+    const date='2026-10-19',entry={date,type:'strength',title:'Rutina de prueba',completedAt:date+'T12:00:00Z'}
+    account.complete=false;account.confirmedValues['attendance:'+date]=entry
+    const view=render(<TrainingCalendar date={date} onChange={()=>{}}/>)
+    fireEvent.click(screen.getByRole('button',{name:'Ver mes completo'}))
+    expect(screen.getByRole('button',{name:/19 de octubre.*entrenado: Rutina de prueba/i})).toBeTruthy()
+    expect(screen.getByRole('button',{name:/20 de octubre.*historial pendiente/i})).toBeTruthy()
+    expect(screen.queryByText(/días entrenados este mes/)).toBeNull()
+    account.complete=true
+    view.rerender(<TrainingCalendar date={date} onChange={()=>{}}/>)
+    expect(screen.getByRole('button',{name:/20 de octubre.*sin registro/i})).toBeTruthy()
+    expect(screen.getByText('1 día entrenado este mes.')).toBeTruthy()
+  } finally { account.complete=true }
 })

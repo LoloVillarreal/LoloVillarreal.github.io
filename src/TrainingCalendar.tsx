@@ -16,7 +16,9 @@ export function TrainingCalendar({date,onChange}:{date:string;onChange:(date:str
   const first=`${date.slice(0,7)}-01`,monthDate=parseDate(first),offset=(monthDate.getDay()+6)%7
   const nextMonth=parseDate(first);nextMonth.setMonth(nextMonth.getMonth()+1)
   const days=parseDate(addDays(isoDate(nextMonth),-1)).getDate(),cells=Math.ceil((offset+days)/7)*7
-  const loaded=!!account.session&&!account.loading
+  const loaded=!!account.session && !!account.complete && !account.loading
+  const known=account.session?account.confirmedValues??{}:{}
+  const monthCount=expanded&&loaded?Object.entries(known).filter(([key,value])=>key.startsWith('attendance:'+date.slice(0,7))&&attendanceEntryValid(key,value)&&value.date<=today).length:null
   const moveMonth=(direction:number)=>{const next=parseDate(first);next.setMonth(next.getMonth()+direction);const value=isoDate(next);if(validDate(value))onChange(value)}
   return <section className={`card date-browser training-calendar${expanded?'':' is-compact'}`} aria-labelledby={headingId}>
     <header className="training-calendar-header">
@@ -26,9 +28,9 @@ export function TrainingCalendar({date,onChange}:{date:string;onChange:(date:str
     {expanded&&<label className="date-browser-jump">Ir a una fecha<input aria-label="Consultar entrenamiento" type="date" value={date} onChange={event=>{if(validDate(event.target.value))onChange(event.target.value)}}/></label>}
     {!expanded?<div className="training-week-strip" aria-label="Días de la semana">
       {Array.from({length:7},(_,i)=>addDays(mondayOf(date),i)).map(value=>{
-        const trained=loaded && value<=today && attendanceEntryValid(`attendance:${value}`,account.confirmedValues?.[`attendance:${value}`])
-        const planned=loaded && trainingEntryValid(`training:${value}`,account.values[`training:${value}`])
-        const status=trained?'✓ Hecho':planned?'Planificado':!loaded?'':value<=today?'Sin registro':'Por venir'
+        const trained=value<=today && attendanceEntryValid(`attendance:${value}`,known[`attendance:${value}`])
+        const planned=trainingEntryValid(`training:${value}`,known[`training:${value}`])
+        const status=trained?'✓ Hecho':planned?'Planificado':!loaded?'Historial pendiente':value<=today?'Sin registro':'Por venir'
         return <button key={value} className={`${date===value?'selected':''} ${trained?'is-trained':''}`}
           aria-pressed={date===value} aria-current={value===today?'date':undefined}
           aria-label={[fullDate(value),trained?'entrenado, ver resumen':status].filter(Boolean).join(', ')}
@@ -42,16 +44,17 @@ export function TrainingCalendar({date,onChange}:{date:string;onChange:(date:str
       {Array.from({length:cells},(_,index)=>{
         const number=index-offset+1
         if(number<1||number>days)return <span key={`empty-${index}`} aria-hidden="true"/>
-        const value=`${date.slice(0,7)}-${String(number).padStart(2,'0')}`,plan=loaded?account.values[`training:${value}`]:undefined,entry=loaded?account.confirmedValues?.[`attendance:${value}`]:undefined
+        const value=`${date.slice(0,7)}-${String(number).padStart(2,'0')}`,plan=known[`training:${value}`],entry=known[`attendance:${value}`]
         const planned=trainingEntryValid(`training:${value}`,plan),trained=value<=today&&attendanceEntryValid(`attendance:${value}`,entry)
-        return <button key={value} className={`training-calendar-day${date===value?' is-selected':''}${value===today?' is-today':''}${trained?' is-trained':''}`} aria-pressed={date===value} aria-current={value===today?'date':undefined} aria-label={`${fullDate(value)}${trained?`, entrenado: ${entry.title}, ver resumen`:''}${planned?`, planificado: ${plan.title}`:''}${!trained&&!planned?', sin registro':''}`} onClick={()=>onChange(value,trained)}>
-          <span>{number}</span><small>{trained?'Hecho':value<=today?'—':''}</small><span className="training-calendar-markers" aria-hidden="true">{planned&&<i className="calendar-plan-marker"/>}{trained&&<Check className="calendar-attendance-marker" size={12} strokeWidth={3}/>}</span>
+        return <button key={value} className={`training-calendar-day${date===value?' is-selected':''}${value===today?' is-today':''}${trained?' is-trained':''}`} aria-pressed={date===value} aria-current={value===today?'date':undefined} aria-label={`${fullDate(value)}${trained?`, entrenado: ${entry.title}, ver resumen`:''}${planned?`, planificado: ${plan.title}`:''}${!trained&&!planned?(loaded?', sin registro':', historial pendiente'):''}`} onClick={()=>onChange(value,trained)}>
+          <span>{number}</span><small>{trained?'Hecho':loaded&&value<=today?'—':''}</small><span className="training-calendar-markers" aria-hidden="true">{planned&&<i className="calendar-plan-marker"/>}{trained&&<Check className="calendar-attendance-marker" size={12} strokeWidth={3}/>}</span>
         </button>
       })}
     </div>
 </>}
-    {expanded&&loaded&&<p className="attendance-month-summary">{Object.entries(account.confirmedValues??{}).filter(([key,value])=>key.startsWith(`attendance:${date.slice(0,7)}`)&&attendanceEntryValid(key,value)&&value.date<=today).length} días entrenados este mes.</p>}
-    <footer className="training-calendar-legend">{expanded&&<span><span className="calendar-unrecorded">—</span>Sin registro</span>}<span><i className="calendar-plan-marker"/>Planificado</span><span><Check className="calendar-attendance-marker" size={14} strokeWidth={3}/>Entrenado · toca para ver el resumen</span></footer>
+    {!loaded&&<p className="training-calendar-note" role="status">Historial pendiente. Los días sin confirmar se mostrarán al cargar la cuenta.</p>}
+    {monthCount!==null&&<p className="attendance-month-summary">{monthCount} {monthCount===1?'día entrenado':'días entrenados'} este mes.</p>}
+    <footer className="training-calendar-legend">{expanded&&loaded&&<span><span className="calendar-unrecorded">—</span>Sin registro</span>}<span><i className="calendar-plan-marker"/>Planificado</span><span><Check className="calendar-attendance-marker" size={14} strokeWidth={3}/>Entrenado · toca para ver el resumen</span></footer>
     <div className="date-browser-actions">
       <button className="text-button" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}><CalendarDays size={16}/>{expanded?'Ver semana':'Ver mes completo'}</button>
       {date!==today&&<button className="text-button" onClick={()=>onChange(today)}>Volver a hoy</button>}
@@ -64,7 +67,7 @@ export function TrainingCalendar({date,onChange}:{date:string;onChange:(date:str
 export function AttendanceControl({date,day,cardioActivity,setLog,notify,finishGuide=false,recent=false,existingOnly=false,onRegistered,sessionReview}:{
   date:string; day:WorkoutDay; cardioActivity?:string; setLog?:SetLog; notify:(message:string)=>void
   existingOnly?:boolean; finishGuide?:boolean; recent?:boolean; onRegistered?:()=>void
-  sessionReview?:{stopClock:()=>number|undefined;setBusy:(busy:boolean)=>void}
+  sessionReview?:{stopClock:()=>number|undefined;setBusy:(busy:boolean)=>void;submission?:Attendance;prepare?:(receipt:Attendance)=>boolean}
 }){
   const account=useAccount(),key=`attendance:${date}`,value=account.values[key],today=isoDate()
   const entry=attendanceEntryValid(key,value)?value:undefined
@@ -77,10 +80,14 @@ export function AttendanceControl({date,day,cardioActivity,setLog,notify,finishG
   useEffect(()=>{const update=()=>setOnline(navigator.onLine);window.addEventListener('online',update);window.addEventListener('offline',update);return()=>{window.removeEventListener('online',update);window.removeEventListener('offline',update)}},[])
   const disabled=busy||account.saving||!online
   const allowed=!existingOnly&&date<=today&&(day.type==='cardio'||day.type==='strength'&&day.exercises.length>0)&&(parseDate(date).getDay()!==3||day.type==='cardio')
+  const closeLocally=()=>{
+    if(!sessionReview?.prepare || marking.current || !allowed || !account.session)return
+    const snapshot=createAttendance(date,day,{durationSeconds:sessionReview.stopClock(),cardioActivity,setLog})
+    if(!sessionReview.prepare(snapshot))setError('La sesión ha cambiado. Revisa las series antes de volver a guardar.')
+  }
   const mark=async()=>{
     if(marking.current||busy||account.saving||entry||!allowed||!account.session||account.loading)return
-    const durationSeconds=sessionReview?.stopClock()
-    if(!online){setError('Registro pendiente. Vuelve a conectarte y pulsa Reintentar registro.');return}
+    if(!online){setError(sessionReview?'Sin conexión. Puedes seguir entrenando y guardar cuando vuelvas a tener internet.':'Registro pendiente. Conéctate y pulsa Reintentar registro.');return}
     marking.current=true
     sessionReview?.setBusy(true)
     setBusy(true);setError('')
@@ -92,8 +99,15 @@ export function AttendanceControl({date,day,cardioActivity,setLog,notify,finishG
       }
       await account.flush()
       if(contextRef.current!==context)return
-      const snapshot=createAttendance(date,day,{durationSeconds,cardioActivity,setLog})
-      account.set(key,snapshot)
+      const snapshot=sessionReview?.submission??createAttendance(date,day,{durationSeconds:sessionReview?.stopClock(),cardioActivity,setLog})
+      if(sessionReview?.prepare&&!sessionReview.prepare(snapshot)){
+        setError('La sesión ha cambiado. Revisa las series antes de volver a guardar.')
+        return
+      }
+      account.set(key,(current:unknown)=>{
+        if(current!==undefined)throw Error('Esta fecha ya tiene un registro.')
+        return snapshot
+      })
       await account.flush()
       if(contextRef.current===context){setRemoved(null);notify('Día entrenado guardado en tu cuenta.');onRegistered?.()}
     }catch{if(contextRef.current===context)setError('No se pudo confirmar el guardado. Revisa la conexión y pulsa Reintentar guardado.')}
@@ -136,13 +150,15 @@ export function AttendanceControl({date,day,cardioActivity,setLog,notify,finishG
     finally{marking.current=false;if(contextRef.current===context){setBusy(false);sessionReview?.setBusy(false)}}
   }
   if(existingOnly&&!entry&&!removed)return null
-  if(account.loading)return <section className="card attendance-control"><p role="status">Cargando tu historial de entrenamiento…</p></section>
+  if(account.loading&&(!sessionReview||!sessionReview.prepare))return <section className="card attendance-control"><p role="status">Cargando tu historial de entrenamiento…</p></section>
   if(!account.session)return <section className="card attendance-control"><p>Inicia sesión en Progreso para guardar tus días entrenados.</p></section>
   if(sessionReview)return <div aria-busy={busy}>
     {(account.error||error)&&<p className="warning" role="alert">{account.error||error}</p>}
-    {allowed&&<button type="button" className="primary full" disabled={busy||account.saving||!!entry&&!online}
+    {allowed&&sessionReview.prepare&&!online?<button type="button" className="primary full" disabled={busy||!!entry} onClick={closeLocally}>Terminar y guardar aquí</button>
+    :allowed&&<button type="button" className="primary full" disabled={busy||account.saving||!!entry&&!online}
       onClick={()=>entry?retry():mark()}><Check size={18} aria-hidden="true"/>{busy||account.saving?'Guardando…':error||entry?'Reintentar guardado':'Guardar entrenamiento'}</button>}
-    {account.error?.includes('otro dispositivo')&&<button type="button" className="secondary full" disabled={disabled} onClick={()=>retry(true)}>Volver a cargar</button>}
+    {sessionReview.prepare && online && !entry && !busy && (error||!account.complete)&&<button type="button" className="secondary full" onClick={closeLocally}>Terminar y guardar aquí</button>}
+    {account.error?.includes('otro dispositivo')&&<button type="button"  className="secondary full" disabled={disabled} onClick={()=>retry(true)}>Volver a cargar</button>}
   </div>
   return <section tabIndex={-1} className={`card attendance-control${entry?' attendance-control--done':''}`} aria-busy={busy}>
     {entry?attendanceEntryValid(key,receipt)?<><WorkoutSummary entry={receipt} confirmedValues={account.complete ? account.confirmedValues : undefined}/><button className="text-button attendance-remove" disabled={disabled} onClick={remove}>{recent?'Deshacer registro':'Quitar día entrenado'}</button></>:<p role="status">{account.error||error?'Registro pendiente de confirmar.':'Guardando tu entrenamiento…'}</p>:existingOnly?null:<>

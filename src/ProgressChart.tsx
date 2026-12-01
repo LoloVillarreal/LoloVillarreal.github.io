@@ -1,18 +1,18 @@
+import { weightFormat as decimal } from './lib/weight-format'
 import { useId, useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { parseDate, shortDate, validDate } from './lib/dates'
 import './progress-trend.css'
 
-type ChartPoint = { id:string; date:string; value?:number; average?:number }
-type ChartProps = { kind:'weight'|'strength'; points:ChartPoint[] }
+type ChartPoint = { id:string; date:string; value?:number; average?:number; reps?:number; goalStatus?:string }
+type ChartProps = { kind:'weight'|'strength'; points:ChartPoint[]; goal?:{kg:number;reps:number}; onDate?:(date:string)=>void }
 const chartWidth = 320
 const chartHeight = 120
 const plotInset = 7
-const decimal = new Intl.NumberFormat('es-ES',{maximumFractionDigits:2})
 const kg = (value:number) => decimal.format(value)+' kg'
 const fullDate = new Intl.DateTimeFormat('es-ES',{day:'numeric',month:'short',year:'numeric'})
 
-export default function ProgressChart({kind,points}:ChartProps) {
+export default function ProgressChart({kind,points,goal,onDate}:ChartProps) {
   const caption = useId()
   const [selectedId,setSelectedId] = useState<string>()
   const rows = useMemo(() => points.flatMap(point => {
@@ -30,6 +30,7 @@ export default function ProgressChart({kind,points}:ChartProps) {
     min = Math.min(min,point.value,average)
     max = Math.max(max,point.value,average)
   }
+  if(goal){min=Math.min(min,goal.kg);max=Math.max(max,goal.kg)}
   const pad = Math.max(.5,(max-min)*.12)
   const low = Math.max(0,min-pad), high = max+pad
   const x = (day:number) => last.day===first.day ? chartWidth/2 :
@@ -51,13 +52,14 @@ export default function ProgressChart({kind,points}:ChartProps) {
     setSelectedId(nearest.id)
   }
   return <figure className="progress-trend" aria-labelledby={caption}>
-    <figcaption id={caption}>{name}{averageLine && <span><i aria-hidden="true"/> Media de 3 registros</span>}</figcaption>
+    <figcaption id={caption}>{name}{goal&&<span>Meta · {kg(goal.kg)} × {goal.reps}</span>}{averageLine && <span><i aria-hidden="true"/> Media de 3 registros</span>}</figcaption>
     <div className="trend-chart-area">
       <div className="trend-scale" aria-hidden="true"><span>{kg(high)}</span><span>{kg(low)}</span></div>
       <svg viewBox={'0 0 '+chartWidth+' '+chartHeight} preserveAspectRatio="none" role="img"
         aria-label={name+' en el tiempo. Usa los botones de fecha para consultar cada registro.'}
         onClick={event=>pick(event.clientX,event.clientY,event.currentTarget.getBoundingClientRect())}>
         {[plotInset,chartHeight/2,chartHeight-plotInset].map(level=><line key={level} className="trend-gridline" x1="0" x2={chartWidth} y1={level} y2={level}/>)}
+        {goal&&<line className="trend-goal" x1="0" x2={chartWidth} y1={y(goal.kg)} y2={y(goal.kg)}/>}
         <polyline className="trend-values" points={line}/>
         {averageLine&&<polyline className="trend-mean" points={averageLine}/>}
         <line className="trend-marker-line" x1={x(selected.day)} x2={x(selected.day)} y1={plotInset} y2={chartHeight-plotInset}/>
@@ -69,10 +71,12 @@ export default function ProgressChart({kind,points}:ChartProps) {
       <button type="button" aria-label="Registro anterior" disabled={index===0} onClick={()=>setSelectedId(rows[index-1].id)}><ChevronLeft size={18} aria-hidden="true"/></button>
       <div aria-live="polite" aria-atomic="true">
         <time dateTime={selected.date}>{fullDate.format(parseDate(selected.date))}</time>
-        <strong>{kg(selected.value)}</strong>
+        <strong>{kg(selected.value)}{selected.reps!==undefined&&` × ${selected.reps} reps`}</strong>
         {kind==='weight'&&selected.average!==undefined&&Number.isFinite(selected.average)&&<small>Media · {kg(selected.average)}</small>}
       </div>
       <button type="button" aria-label="Registro siguiente" disabled={index===rows.length-1} onClick={()=>setSelectedId(rows[index+1].id)}><ChevronRight size={18} aria-hidden="true"/></button>
     </div>
+    {goal&&<p className="small-note trend-goal-difference">{selected.goalStatus??(selected.value<goal.kg?`${kg(goal.kg-selected.value)} hasta la carga objetivo.`:selected.reps===undefined?'Carga alcanzada. Faltan las repeticiones de esta serie.':selected.reps<goal.reps?`${goal.reps-selected.reps} ${(goal.reps-selected.reps)===1?'repetición':'repeticiones'} para la meta con esta carga.`:'Esta serie alcanza tu meta.')}</p>}
+    {onDate&&<button type="button" className="text-button trend-open-date" onClick={()=>onDate(selected.date)}>Ver sesión del {shortDate(selected.date)}</button>}
   </figure>
 }

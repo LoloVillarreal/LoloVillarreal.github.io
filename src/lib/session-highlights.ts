@@ -1,10 +1,11 @@
 import { attendanceFromValues, type Attendance } from './attendance'
 import { catalogById } from './exercise-library'
 import { recordedExerciseId } from './previous-exercise-sets'
-import { exerciseHistoryKey, exerciseMetric } from './training-insights'
+import { compareSetPerformance } from './workout-sets'
+import { exerciseHistoryKey } from './training-insights'
 import type { PerformedExercise } from './workout-sets'
 
-type LoadMark = { kg: number; date: string; assisted: boolean }
+type LoadMark = { kg: number; reps: number; date: string; assisted: boolean }
 type LoadHighlight = { current: LoadMark; previous: LoadMark }
 
 function comparableLoad(group: PerformedExercise, entry: Attendance) {
@@ -14,13 +15,13 @@ function comparableLoad(group: PerformedExercise, entry: Attendance) {
   const type = id && catalogById.get(id)?.type
   const assisted = type === 'bodyweight_assisted'
   if (!id || (!assisted && type !== 'weight_reps' && type !== 'bodyweight_weighted')) return
-  const kg = exerciseMetric(group.sets, 'load', group.unit, assisted).value
-  if (kg === undefined || (!assisted && kg === 0)) return
-  return { key: exerciseHistoryKey(id, group.unit, Boolean(group.perSide)), mark: { kg, date: entry.date, assisted } }
-}
-
-function improves(current: LoadMark, previous: LoadMark) {
-  return current.assisted ? current.kg < previous.kg : current.kg > previous.kg
+  let best:LoadMark|undefined
+  for(const set of group.sets){
+    if(set.kg===undefined||set.amount===undefined||(!assisted&&set.kg===0))continue
+    const mark={kg:set.kg,reps:set.amount,date:entry.date,assisted}
+    if(!best||compareSetPerformance(mark,best,assisted)>0)best=mark
+  }
+  if(best)return {key:exerciseHistoryKey(id,group.unit,Boolean(group.perSide)),mark:best}
 }
 
 // Use only earlier confirmed sessions, so opening an old calendar day never compares it with its future.
@@ -32,7 +33,7 @@ export function sessionLoadHighlights(entry: Attendance, confirmed?: Record<stri
     const load = comparableLoad(group, entry)
     if (!load) continue
     const saved = candidates.get(load.key)
-    if (!saved || improves(load.mark, saved.mark)) {
+    if (!saved || compareSetPerformance(load.mark,saved.mark,load.mark.assisted)>0) {
       candidates.set(load.key, { mark: load.mark, index: group.exerciseIndex })
     }
   }
@@ -44,12 +45,12 @@ export function sessionLoadHighlights(entry: Attendance, confirmed?: Record<stri
       const load = comparableLoad(group, earlier)
       if (!load || !candidates.has(load.key)) continue
       const previous = best.get(load.key)
-      if (!previous || improves(load.mark, previous) || load.mark.kg === previous.kg) best.set(load.key, load.mark)
+      if (!previous || compareSetPerformance(load.mark,previous,load.mark.assisted)>=0) best.set(load.key, load.mark)
     }
   }
   for (const [key, { mark, index }] of candidates) {
     const previous = best.get(key)
-    if (previous && improves(mark, previous)) result.set(index, { current: mark, previous })
+    if (previous && compareSetPerformance(mark,previous,mark.assisted)>0) result.set(index, { current: mark, previous })
   }
   return result
 }

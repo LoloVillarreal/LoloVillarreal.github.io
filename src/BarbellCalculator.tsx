@@ -1,3 +1,4 @@
+import { weightFormat as number } from './lib/weight-format'
 import { useMemo, useRef, useState, type CSSProperties, type Dispatch, type SetStateAction } from 'react'
 import { flushSync } from 'react-dom'
 import { Check, ChevronDown, Minus, Plus, SlidersHorizontal, X } from 'lucide-react'
@@ -12,7 +13,6 @@ export { initialBarSetup } from './lib/gym-tools'
 const colors: Record<number,string> = {
   25:'#ec7163',20:'#779fe0',15:'#f1c45d',10:'#72ba94',5:'#d7dedd',2.5:'#c89fc7',1.25:'#94bdc9',
 }
-const number = new Intl.NumberFormat('es-ES',{maximumFractionDigits:3})
 const kg = (mass:number) => number.format(mass)+' kg'
 function readKg(text:string,maximumDecimals=2) {
   const raw=text.trim().replace(',','.'),value=Number(raw)

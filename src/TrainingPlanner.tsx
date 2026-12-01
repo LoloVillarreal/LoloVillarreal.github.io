@@ -12,7 +12,8 @@ import { exerciseLibrary, planFromRoutine, plannedExercise, trainingEntryValid, 
 import { DndContext, DragOverlay, MouseSensor, TouchSensor, KeyboardSensor, closestCenter, useSensor, useSensors } from '@dnd-kit/core'
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import SortableExercise, { ExerciseRowContent } from './SortableExercise'
-import { catalogById, equipmentNames, exerciseById, matchesExercise } from './lib/exercise-library'
+import { guideByName } from './lib/exercise-guides'
+import { alternativeExercise, catalogById, equipmentNames, exerciseById, matchesExercise } from './lib/exercise-library'
 import { isoDate, parseDate } from './lib/dates'
 import { samePlan } from './lib/today-replacement'
 import { RoutineDuration } from './RoutineDuration'
@@ -21,15 +22,15 @@ import { shortCustomPlan } from './lib/short-strength'
 
 const planChanged='La rutina guardada ha cambiado. Vuelve a abrirla para revisar los ejercicios.'
 
-export function TrainingPlanner({date,initial,newRoutine,liveSession,onSaved,onCancel,onDirtyChange}:{
-  date:string; initial:TrainingPlan; newRoutine?:{previous?:TrainingPlan;allowStart:boolean;short?:boolean;fromRecent?:boolean}
+export function TrainingPlanner({date,initial,newRoutine,allowOpen=true,liveSession,onSaved,onCancel,onDirtyChange}:{
+  date:string; initial:TrainingPlan;allowOpen?:boolean; newRoutine?:{previous?:TrainingPlan;allowStart:boolean;short?:boolean;fromRecent?:boolean}
   onCancel:()=>void; onDirtyChange:(dirty:boolean)=>void
 } & (
   {liveSession?:undefined;onSaved:(start:boolean)=>void} |
-  {liveSession:{exerciseId?:string;paused:boolean;setLog?:SetLog;onSaved:(plan:TrainingPlan,exerciseId?:string)=>void};onSaved?:undefined}
+  {liveSession:{exerciseId?:string;replace?:boolean;paused:boolean;setLog?:SetLog;onSaved:(plan:TrainingPlan,exerciseId?:string)=>void};onSaved?:undefined}
 )){
   const account=useAccount(),wednesday=parseDate(date).getDay()===3
-  const [plan,setPlan]=useState<TrainingPlan>(initial),[query,setQuery]=useState(''),[muscle,setMuscle]=useState('Todos'),[equipment,setEquipment]=useState('Todos'),[expanded,setExpanded]=useState<string|null>(null),[dragging,setDragging]=useState<string|null>(null),[libraryOpen,setLibraryOpen]=useState(!!newRoutine&&!newRoutine.fromRecent),[copyDate,setCopyDate]=useState(''),[message,setMessage]=useState(''),[busy,setBusy]=useState(false)
+  const [plan,setPlan]=useState<TrainingPlan>(initial),[query,setQuery]=useState(''),[muscle,setMuscle]=useState('Todos'),[equipment,setEquipment]=useState('Todos'),[expanded,setExpanded]=useState<string|null>(null),[dragging,setDragging]=useState<string|null>(null),[libraryOpen,setLibraryOpen]=useState(!!liveSession?.replace||!!newRoutine&&!newRoutine.fromRecent),[copyDate,setCopyDate]=useState(''),[message,setMessage]=useState(''),[busy,setBusy]=useState(false)
   const sensors=useSensors(useSensor(MouseSensor,{activationConstraint:{distance:6}}),useSensor(TouchSensor,{activationConstraint:{delay:240,tolerance:8}}),useSensor(KeyboardSensor,{coordinateGetter:sortableKeyboardCoordinates}))
   const initialValue=useRef(JSON.stringify(initial)),messageRef=useRef<HTMLParagraphElement>(null)
   const originalPlan=useRef(newRoutine?newRoutine.previous:initial)
@@ -39,7 +40,7 @@ export function TrainingPlanner({date,initial,newRoutine,liveSession,onSaved,onC
   const addButton=useRef<HTMLButtonElement>(null)
   const libraryTrigger=useRef<HTMLElement|null>(null)
   const editorTitle=useRef<HTMLHeadingElement>(null)
-  const [replacing,setReplacing]=useState<string|null>(null)
+  const [replacing,setReplacing]=useState<string|null>(liveSession?.replace?liveSession.exerciseId??null:null)
   const [resultsLimit,setResultsLimit]=useState(24)
   const [focusId,setFocusId]=useState(liveSession?.exerciseId)
   const mounted=useRef(false)
@@ -128,6 +129,7 @@ export function TrainingPlanner({date,initial,newRoutine,liveSession,onSaved,onC
   }
   const ids=plan.exercises.map(item=>item.exerciseId)
   const selectedHevy=ids.map(id=>exerciseById.get(id)?.hevyId)
+  const alternatives=(replacing?exerciseById.get(replacing)?.alternatives:undefined)??[]
   const visible=exerciseLibrary.filter(exercise=>(muscle==='Todos'||exercise.muscle===muscle)&&(equipment==='Todos'||catalogById.get(exercise.hevyId)?.equipment===equipment)&&matchesExercise(exercise,query))
   const change=(index:number,patch:Partial<PlannedExercise>)=>setPlan(previous=>({...previous,exercises:previous.exercises.map((item,i)=>i===index?{...item,...patch}:item)}))
   const move=(index:number,direction:number)=>setPlan(previous=>{const next=[...previous.exercises];[next[index],next[index+direction]]=[next[index+direction],next[index]];return {...previous,exercises:next}})
@@ -160,7 +162,7 @@ export function TrainingPlanner({date,initial,newRoutine,liveSession,onSaved,onC
       }
       if(mounted.current){
         if(liveSession)liveSession.onSaved(next,focusId)
-        else onSaved(start&&plan.type!=='recovery')
+        else onSaved(start&&allowOpen&&plan.type!=='recovery')
       }
     }catch(error){
       if(mounted.current)setMessage(error instanceof Error && error.message===planChanged?planChanged:'No se pudo confirmar el guardado. Tus cambios siguen aquí. Vuelve a intentarlo con conexión.')
@@ -186,6 +188,15 @@ export function TrainingPlanner({date,initial,newRoutine,liveSession,onSaved,onC
       {libraryOpen&&<LibraryDialog count={plan.exercises.length} replaceName={replacing?exerciseById.get(replacing)?.name:undefined} onClose={()=>closeLibrary()}>
         <div className="exercise-library">
           <label><span><Search size={14}/>Buscar ejercicio</span><input type="search" value={query} onChange={e=>{setQuery(e.target.value);setResultsLimit(24)}} placeholder="Nombre o músculo"/></label>
+          {!!alternatives.length&&!query&&muscle==='Todos'&&equipment==='Todos'&&<section aria-label="Alternativas sugeridas" className="library-alternatives">
+            <h3>Alternativas sugeridas</h3>
+            {alternatives.map(name=>{
+              const exercise=alternativeExercise(name),guide=guideByName.get(name)
+              if(exercise)return <button key={name} type="button" className="secondary" disabled={selectedHevy.includes(exercise.hevyId)}
+                onClick={()=>selectExercise(exercise)}>{name}</button>
+              return guide?<details key={name}><summary>{name} · técnica</summary><p>{guide.instruction}</p></details>:null
+            })}
+          </section>}
           <div className="library-filters">
             <label>Grupo muscular<select value={muscle} onChange={e=>{setMuscle(e.target.value);setResultsLimit(24)}}>{['Todos',...new Set(exerciseLibrary.map(exercise=>exercise.muscle))].map(group=><option key={group}>{group}</option>)}</select></label>
             <label>Material<select value={equipment} onChange={e=>{setEquipment(e.target.value);setResultsLimit(24)}}><option value="Todos">Todo el material</option>{Object.entries(equipmentNames).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
@@ -238,7 +249,7 @@ export function TrainingPlanner({date,initial,newRoutine,liveSession,onSaved,onC
             setMessage('Selección copiada. Guarda los cambios para usarla este día.')
           }}>Copiar a este día</button>
         </details>
-        {!newRoutine&&plan.type!=='recovery'&&<label className="plan-start-toggle"><input type="checkbox" checked={startOnSave} onChange={event=>setStartOnSave(event.target.checked)}/>Abrir la guía al guardar</label>}
+        {allowOpen&&!newRoutine&&plan.type!=='recovery'&&<label className="plan-start-toggle"><input type="checkbox" checked={startOnSave} onChange={event=>setStartOnSave(event.target.checked)}/>Abrir la guía al guardar</label>}
       </div>
     </details></>}
     <footer className="plan-editor-footer">

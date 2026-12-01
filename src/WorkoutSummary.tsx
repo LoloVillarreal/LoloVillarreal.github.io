@@ -8,9 +8,10 @@ import { sessionLoadHighlights } from './lib/session-highlights'
 import { parseDate } from './lib/dates'
 import { formatSessionDuration } from './lib/guide-position'
 import './workout-summary.css'
+import { weightFormat } from './lib/weight-format'
 
 const summaryDate = new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'long', year: 'numeric' })
-const weightFormat = new Intl.NumberFormat('es-ES', { maximumSignificantDigits: 16 })
+
 const units = { reps: 'reps', seconds: 's', meters: 'm' }
 
 function LoggedSets({ exercise, name }: { exercise: PerformedExercise; name: string }) {
@@ -60,8 +61,8 @@ export function WorkoutSummary({ entry, confirmedValues }: { entry: Attendance; 
               const highlight = highlights.get(index)
               return <li key={index}><span>{name}</span>
                 {highlight && <div className="summary-highlight"><Award size={17} aria-hidden="true"/>
-                  <span><b>{highlight.current.assisted ? 'Menor ayuda' : 'Mejor carga en tus sesiones'} · {weightFormat.format(highlight.current.kg)} kg</b>
-                    <small>Anterior · {weightFormat.format(highlight.previous.kg)} kg el {summaryDate.format(parseDate(highlight.previous.date))}</small>
+                  <span><b>{highlight.current.kg===highlight.previous.kg?(highlight.current.assisted?'Más repeticiones con la misma ayuda':'Más repeticiones con la misma carga'):highlight.current.assisted?'Récord de menor ayuda en una serie':'Récord de carga en una serie'} · {weightFormat.format(highlight.current.kg)} kg × {highlight.current.reps}</b>
+                    <small>Anterior · {weightFormat.format(highlight.previous.kg)} kg × {highlight.previous.reps} el {summaryDate.format(parseDate(highlight.previous.date))}</small>
                   </span>
                 </div>}
                 {logged?.replaced && <small className="summary-set-note">Retirado de la rutina durante la sesión</small>}

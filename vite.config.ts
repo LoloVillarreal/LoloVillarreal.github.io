@@ -1,6 +1,13 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
+import { workoutDays } from './src/data/training'
+import { routineGifs } from './src/data/routine-gifs'
+
+const routinePhotos = new Set([
+  ...workoutDays.flatMap(day=>day.exercises.map(exercise=>exercise.hevyId)),
+  ...Object.keys(routineGifs),
+].map(id=>'hevy/'+id+'.jpg'))
 
 export default defineConfig({
   plugins: [
@@ -27,9 +34,23 @@ export default defineConfig({
         ]
       },
       workbox: {
+        clientsClaim: true,
         globPatterns: ['**/*.{js,css,html,ico,png,jpg,webp,svg,woff2}'],
+        manifestTransforms: [async entries => ({
+          manifest: entries.filter(entry => !entry.url.startsWith('hevy/') || routinePhotos.has(entry.url)),
+          warnings: [],
+        })],
         navigateFallback: 'index.html',
         runtimeCaching: [
+          {
+            urlPattern: ({ sameOrigin, request, url }) => sameOrigin && request.destination === 'image' && /\/hevy\/[A-Z0-9]{8}\.jpg$/.test(url.pathname),
+            handler: 'StaleWhileRevalidate',
+            options: {
+              cacheName: 'hevy-catalog-photos',
+              cacheableResponse: { statuses: [200] },
+              expiration: { maxEntries: 160, maxAgeSeconds: 30 * 24 * 60 * 60 },
+            },
+          },
           {
             urlPattern: ({ request }) => request.destination === 'document',
             handler: 'NetworkFirst',

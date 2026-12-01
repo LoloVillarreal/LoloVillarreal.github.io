@@ -7,19 +7,23 @@ import { addDays, isoDate } from './lib/dates'
 
 const save = vi.hoisted(() => vi.fn())
 let values: Record<string, unknown> = {}
+let owner='synthetic-A'
 let confirmed: Record<string, unknown> | undefined
 vi.mock('./lib/account', () => ({
   AccountGate: ({ children }: { children: ReactNode }) => children,
   useCloudValue: <T,>(_key: string, initial: T | (() => T)) => useState(initial),
   useAccount: () => ({
+    session:{user:{id:owner}},
     values,
     confirmedValues: confirmed ?? values,
     complete: true,
     set: save,
+    editConfirmed: async (key:string,transform:(latest:unknown)=>unknown) => {const result=transform((confirmed??values)[key]);save(key,result)},
     flush: async () => {},
   }),
 }))
 beforeEach(() => {
+  sessionStorage.clear();owner='synthetic-A'
   confirmed = undefined
   values = { 'progress:test': { id: 'test', date: isoDate(), notes: '', weight: 58, waist: 70, hip: 90 } }
   vi.stubGlobal('requestAnimationFrame', vi.fn())
@@ -119,8 +123,63 @@ it('actualiza récord, meta y mes desde la sesión y permite consultar las marca
   expect(strength.getByText(/Alcanzada el/).textContent).toContain('42,5 kg × 9')
   expect(month.getByText('50 kg × 3')).toBeTruthy()
   fireEvent.click(strength.getByRole('button',{name:'Marcas manuales'}))
-  expect(strength.getByText('Tu carga máxima').nextElementSibling?.textContent).toContain('65 kg')
+  expect(strength.getByText('Mayor carga anotada').nextElementSibling?.textContent).toContain('65 kg')
   expect(strength.queryByText(/Alcanzada el/)).toBeNull()
   expect(month.getByText('65 kg')).toBeTruthy()
+  expect(save).not.toHaveBeenCalled()
+})
+
+
+it('combina solo el dato editado si una medida cambia en otro dispositivo',async()=>{
+  const date=isoDate(), original={id:'test',date,notes:'',weight:55,hipThrustKg:45}
+  values={'progress:test':original}
+  render(<ProgressScreen hide notify={vi.fn()} onTraining={vi.fn()}/>)
+  fireEvent.click(screen.getByRole('button',{name:'Hip thrust'}))
+  fireEvent.change(screen.getByLabelText('Carga máxima hip thrust (kg)'),{target:{value:'52,5'}})
+  confirmed={'progress:test':{...original,weight:57}}
+  fireEvent.click(screen.getByRole('button',{name:'Guardar cambios'}))
+  await waitFor(()=>expect(save).toHaveBeenCalledWith('progress:test',expect.objectContaining({hipThrustKg:52.5,weight:57})))
+})
+
+it('permite resolver un conflicto sin escribir hasta revisar la elección',async()=>{
+  const date=isoDate(),original={id:'test',date,notes:'',weight:55,hipThrustKg:45}
+  values={'progress:test':original}
+  render(<ProgressScreen hide notify={vi.fn()} onTraining={vi.fn()}/>)
+  fireEvent.click(screen.getByRole('button',{name:'Hip thrust'}))
+  fireEvent.change(screen.getByLabelText('Carga máxima hip thrust (kg)'),{target:{value:'52,5'}})
+  fireEvent.change(screen.getByLabelText('Nota (opcional)'),{target:{value:'Mi nota'}})
+  confirmed={'progress:test':{...original,weight:57,hipThrustKg:50}}
+  fireEvent.click(screen.getByRole('button',{name:'Guardar cambios'}))
+  expect(await screen.findByRole('alert')).toBeTruthy()
+  expect(save).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button',{name:'Usar los cambios de la cuenta'}))
+  expect((screen.getByLabelText('Carga máxima hip thrust (kg)') as HTMLInputElement).value).toBe('50')
+  fireEvent.click(screen.getByRole('button',{name:'Guardar cambios'}))
+  await waitFor(()=>expect(save).toHaveBeenCalledWith('progress:test',expect.objectContaining({hipThrustKg:50,weight:57,notes:'Mi nota'})))
+})
+
+
+it('aísla el borrador por propietario y lo recupera en esta pestaña al volver',()=>{
+  const mount=()=>render(<ProgressScreen hide notify={vi.fn()} onTraining={vi.fn()}/>)
+  const first=mount()
+  fireEvent.click(screen.getByRole('button',{name:'Hip thrust'}))
+  fireEvent.change(screen.getByLabelText('Carga máxima hip thrust (kg)'),{target:{value:'52,5'}})
+  first.unmount();owner='synthetic-B'
+  const other=mount()
+  expect(screen.queryByRole('button',{name:/Continuar edición/})).toBeNull()
+  other.unmount();owner='synthetic-A'
+  mount()
+  fireEvent.click(screen.getByRole('button',{name:/Continuar edición/}))
+  expect((screen.getByLabelText('Carga máxima hip thrust (kg)') as HTMLInputElement).value).toBe('52,5')
+  expect(save).not.toHaveBeenCalled()
+})
+
+it('recupera un borrador de nube anterior sin modificarlo ni publicarlo al teclear',()=>{
+  values.progressDraft={id:'antiguo',date:isoDate(),notes:'Pendiente',photo:'',weight:'',waist:'',hip:'',hipThrustKg:'51,25',hipThrustReps:'8',energy:'',sleep:''}
+  render(<ProgressScreen hide notify={vi.fn()} onTraining={vi.fn()}/>)
+  fireEvent.click(screen.getByRole('button',{name:/Recuperar borrador anterior/}))
+  expect((screen.getByLabelText('Carga máxima hip thrust (kg)') as HTMLInputElement).value).toBe('51,25')
+  fireEvent.change(screen.getByLabelText('Carga máxima hip thrust (kg)'),{target:{value:'53'}})
+  expect(values.progressDraft).toMatchObject({hipThrustKg:'51,25'})
   expect(save).not.toHaveBeenCalled()
 })

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { elapsedSeconds, formatSessionDuration, useElapsedSeconds, useGuidePosition } from './guide-position'
+import { canCloseConfirmed, elapsedSeconds, formatSessionDuration, useElapsedSeconds, useGuidePosition } from './guide-position'
 
 const owner = 'training-test', key = 'la-guide:' + owner, date = '2026-11-12'
 const start = Date.parse(date + 'T23:59:50Z')
@@ -121,4 +121,20 @@ it('conserva las series al avanzar, pausar, minimizar y volver en otra pestaña'
   act(() => hook.result.current.setReader({date, index: 0}))
   act(() => expect(stale(date, start, 'rdl', {number: 1, kg: 20})).toBe(false))
   expect(hook.result.current.bookmark).not.toHaveProperty('setLog')
+})
+
+it('la confirmación identifica todo el recibo y comprueba el borrador actual antes de retirarlo',()=>{
+  const hook=renderHook(()=>useGuidePosition(owner))
+  act(()=>hook.result.current.setReader({date,index:0}))
+  const receipt={date,type:'strength' as const,title:'Prueba',completedAt:new Date(start).toISOString(),exerciseNames:['Muestra']}
+  act(()=>expect(hook.result.current.rememberSubmission(date,start,receipt)).toBe(true))
+  const draft=hook.result.current.bookmark
+  expect(canCloseConfirmed(draft,{exerciseNames:['Muestra'],...Object.fromEntries(Object.entries(receipt).filter(([k])=>k!=='exerciseNames').reverse())})).toBe(true)
+  expect(canCloseConfirmed(draft,{...receipt,exerciseNames:['Otra sesión']})).toBe(false)
+  const concurrent=JSON.parse(localStorage.getItem(key)!)
+  delete concurrent.submission
+  concurrent.setLog={'hip-thrust':[{number:1,kg:22,amount:8}]}
+  localStorage.setItem(key,JSON.stringify(concurrent))
+  act(()=>expect(hook.result.current.finish(date,start,receipt)).toBe(false))
+  expect(JSON.parse(localStorage.getItem(key)!).setLog).toEqual(concurrent.setLog)
 })

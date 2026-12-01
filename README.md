@@ -23,7 +23,7 @@ El progreso, los borradores, el objetivo personal y los datos de calculadora se 
 
 La clave `sb_publishable_…` de `src/data/cloud-config.json` está diseñada para clientes públicos; el acceso depende de la sesión y de RLS. No hay claves secretas ni `service_role` en el código del cliente.
 
-Los datos se mantienen en memoria durante la sesión y no se guardan como nuevos registros en IndexedDB ni en la caché del service worker. El navegador sí puede recordar el token de sesión para facilitar el acceso; cerrar sesión retira los datos de la pantalla y elimina la sesión local. El borrador de una sesión en marcha, con sus series y su reloj, se conserva en ese navegador. Al finalizar se confirma el resumen en la cuenta y se retira el borrador. Las preferencias visuales y de consulta de la guía permanecen en el dispositivo.
+Los datos se mantienen en memoria durante la sesión y no se guardan como nuevos registros en IndexedDB ni en la caché del service worker. El navegador sí puede recordar el token de sesión para facilitar el acceso; cerrar sesión retira los datos de la pantalla y elimina la sesión local. El borrador de una sesión en marcha se conserva en ese navegador con su rutina, series y reloj. Sin conexión puedes terminar y guardar el resumen en el dispositivo. Al confirmarlo en tu cuenta se retira el borrador correspondiente. Las preferencias visuales y de consulta de la guía permanecen en el dispositivo.
 
 La versión antigua utilizaba IndexedDB: sus registros se conservan para exportación explícita, sin subirlos automáticamente a una cuenta. Las importaciones antiguas no suben fotos ni historial de entrenamiento a Supabase. Esta versión no ofrece carga de fotos personales.
 
@@ -43,7 +43,7 @@ En Safari de iPhone: Compartir → Añadir a pantalla de inicio. Abrir la app e 
 
 Tras la primera carga, la guía y sus imágenes se pueden consultar offline. El progreso y las calculadoras necesitan internet para recuperarse o sincronizar. Los cambios pendientes se indican en pantalla; no cerrar hasta confirmar guardado, o exportarlos si hay un error.
 
-En **Entrenos**, abre la rutina y pulsa **Descargar los GIF de la rutina** antes de salir. Cuando veas **GIF listos sin conexión**, encontrarás los ejercicios en **Entrenos → Mis GIF sin conexión**, incluso si cierras y vuelves a abrir la app sin red con la sesión recordada. Se guarda una copia en ese dispositivo; cualquier ejercicio añadido del catálogo que solo tenga foto se indica por separado. Los créditos están en [movimientos/CREDITOS.txt](public/movimientos/CREDITOS.txt).
+En **Entrenos**, abre la rutina y pulsa **Descargar los GIF de la rutina** antes de salir. Cuando aparezcan **Ver GIF guardados** y **Guía disponible sin conexión**, encontrarás los ejercicios en **Entrenos → Mis GIF sin conexión**, incluso si cierras y vuelves a abrir la app sin red con la sesión recordada. Se guarda una copia en ese dispositivo; cualquier ejercicio añadido del catálogo que solo tenga foto se indica por separado. Los créditos están en [movimientos/CREDITOS.txt](public/movimientos/CREDITOS.txt).
 
 Si la conexión impide renovar la sesión recordada, **Mis GIF sin conexión** también aparece en la pantalla de acceso: abre solo las demostraciones descargadas. Cerrar sesión retira ese acceso.
 

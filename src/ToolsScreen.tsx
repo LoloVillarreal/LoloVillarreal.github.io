@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowLeft, ArrowUpRight, BookOpen, Calculator, ChevronRight, Dumbbell, Library, Play, Scale, Timer, Utensils } from 'lucide-react'
-import { Calculators, NutritionScreen } from './screens'
+import { NutritionScreen } from './screens'
+import { Calculators } from './Calculators'
 import { RestTimer } from './RestTimer'
 import { setRestPreset, startRest, useRestClock, useRestPreset } from './lib/rest-clock'
 import BarbellDrawing from './BarbellDrawing'
@@ -16,17 +17,17 @@ const tools = {
  plates: {title:'Barra y discos', hint:'Monta tu barra y ve cuánto pesa', icon:Dumbbell},
  convert: {title:'Conversor kg / lb', hint:'Kilos y libras en ambos sentidos', icon:Scale},
  library: {title:'Biblioteca de ejercicios', hint:'Fotos, técnica y alternativas', icon:Library},
- calc: {title:'Calculadoras', hint:'IMC, energía y macronutrientes', icon:Calculator},
+ calc: {title:'IMC, energía y macros', hint:'Estima y consulta tus valores', icon:Calculator},
  tips: {title:'Guía práctica', hint:'Dudas habituales del entrenamiento', icon:BookOpen},
  food: {title:'Ideas para comer', hint:'Consulta desayunos y menús', icon:Utensils},
 }
 type ToolId = keyof typeof tools
 
-function RestLauncher({onOpen}:{onOpen:()=>void}){
+function RestLauncher({onOpen,workout}:{onOpen:()=>void;workout?:string}){
  const {preset,remaining,running,paused,finished}=useRestClock()
  const active=running||paused, display=active?remaining:preset
  return <button id="tool-open-timer" className="tool-launch tool-launch-timer" onClick={()=>{
-   if(!active)startRest(preset)
+   if(!active)startRest(preset,workout)
    onOpen()
  }}>
    <span className="tool-clock"><Timer size={22} aria-hidden="true"/>{Math.floor(display/60)}:{String(display%60).padStart(2,'0')}</span>
@@ -35,9 +36,9 @@ function RestLauncher({onOpen}:{onOpen:()=>void}){
  </button>
 }
 
-export default function ToolsScreen({notify,tool,setTool,barCalculator}:{notify:(text:string)=>void;tool:string;setTool:(tool:string)=>void;barCalculator:ReactNode}){
+export default function ToolsScreen({tool,setTool,barCalculator,hideSensitive,libraryQuery,onLibraryQuery,workout}:{notify:(text:string)=>void;tool:string;setTool:(tool:string)=>void;barCalculator:ReactNode;hideSensitive?:boolean;libraryQuery?:string;onLibraryQuery?:(query:string)=>void;workout?:string}){
  const seconds=useRestPreset()
- const [value,setValue]=useState('20'),[unit,setUnit]=useState('kg'),[query,setQuery]=useState(''),[limit,setLimit]=useState(30)
+ const [value,setValue]=useState('20'),[unit,setUnit]=useState('kg'),[localQuery,setLocalQuery]=useState(''),[limit,setLimit]=useState(30)
  const [selectedExercise,setSelectedExercise]=useState<Exercise|null>(null)
  const [resourcesOpen,setResourcesOpen]=useState(tool==='tips'||tool==='food')
  const titleRef=useRef<HTMLHeadingElement>(null),lastTool=useRef(tool)
@@ -55,9 +56,10 @@ export default function ToolsScreen({notify,tool,setTool,barCalculator}:{notify:
    if(tool) titleRef.current?.focus()
    else document.getElementById('tool-open-'+previous)?.focus()
  },[tool])
+ const query=libraryQuery??localQuery
  const valid=value!==''&&Number.isFinite(+value)&&+value>=0
  const visible=tool==='library'?exerciseLibrary.filter(e=>matchesExercise(e,query)):[]
- const search=(text:string)=>{setQuery(text);setLimit(30)}
+ const search=(text:string)=>{(onLibraryQuery??setLocalQuery)(text);setLimit(30)}
  const toolRow=(id:ToolId)=>{
    const {title,hint,icon:Icon}=tools[id]
    return <button key={id} id={'tool-open-'+id} className="tool-row" onClick={()=>setTool(id)}>
@@ -74,13 +76,13 @@ export default function ToolsScreen({notify,tool,setTool,barCalculator}:{notify:
          <span className="tool-launch-label"><strong>Barra y discos</strong><small>Calcular mi carga</small></span>
          <ArrowUpRight className="tool-launch-arrow" size={17} aria-hidden="true"/>
        </button>
-       <RestLauncher onOpen={()=>setTool('timer')}/>
+       <RestLauncher workout={workout} onOpen={()=>setTool('timer')}/>
      </div>
    </section>
    <section className="card tool-menu" aria-labelledby="reference-tools-title"><h2 id="reference-tools-title">Para consultar</h2>{toolRow('library')}{toolRow('convert')}{toolRow('calc')}
      <details open={resourcesOpen} onToggle={event=>setResourcesOpen(event.currentTarget.open)}><summary>Guías de entrenamiento y comida</summary>{toolRow('tips')}{toolRow('food')}</details>
    </section></>}
- {tool==='timer'&&<><RestTimer seconds={seconds}/><section className="card"><h3 id="tool-duration-title">Duración del próximo descanso</h3>
+ {tool==='timer'&&<><RestTimer seconds={seconds} workout={workout}/><section className="card"><h3 id="tool-duration-title">Duración del próximo descanso</h3>
    <div className="tool-choices tool-durations" role="group" aria-labelledby="tool-duration-title">{[30,45,60,90,120,150,180,240,300].map(n=><button key={n} aria-pressed={seconds===n} onClick={()=>setRestPreset(n)}>{n<60?n+' s':n%60===0?n/60+' min':Math.floor(n/60)+' min '+n%60+' s'}</button>)}</div>
    </section></>}
  {tool==='plates'&&barCalculator}
@@ -98,6 +100,6 @@ export default function ToolsScreen({notify,tool,setTool,barCalculator}:{notify:
    </button>)}</div>
    {selectedExercise&&createPortal(<ExerciseDetails exercise={selectedExercise} onClose={()=>setSelectedExercise(null)}/>,document.body)}
    {visible.length>limit&&<button className="secondary full" onClick={()=>setLimit(n=>n+30)}>Ver más ejercicios</button>}</section>}
- {tool==='calc'&&<Calculators notify={notify}/>}{tool==='food'&&<NutritionScreen/>}{tool==='tips'&&<section className="card">{tips.map(([title,text])=><details key={title}><summary>{title}</summary><p>{text}</p></details>)}</section>}
+ {tool==='calc'&&<Calculators hideSensitive={hideSensitive}/>}{tool==='food'&&<NutritionScreen/>}{tool==='tips'&&<section className="card">{tips.map(([title,text])=><details key={title}><summary>{title}</summary><p>{text}</p></details>)}</section>}
  </>
 }

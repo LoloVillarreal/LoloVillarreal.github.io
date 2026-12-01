@@ -37,3 +37,21 @@ describe('marcas al terminar el entrenamiento', () => {
     expect(sessionLoadHighlights(session('2026-11-30',30,'E9E4089F'),earlier).size).toBe(0)
   })
 })
+
+
+it('requiere kilos y repeticiones en la misma serie al comparar ambos entrenamientos',()=>{
+  const before=session('2026-11-23',50),now=session('2026-11-30',55)
+  delete now.performedSets![0].sets[0].amount
+  expect(sessionLoadHighlights(now,history(before)).size).toBe(0)
+  now.performedSets![0].sets.push({number:2,kg:52.5,amount:6})
+  expect(sessionLoadHighlights(now,history(before)).get(0)?.current.kg).toBe(52.5)
+  delete before.performedSets![0].sets[0].amount
+  expect(sessionLoadHighlights(now,history(before)).size).toBe(0)
+})
+
+it('conserva las repeticiones reales de la serie en un récord a igual carga',()=>{
+  const before=session('2026-11-23',50),now=session('2026-11-30',50)
+  before.performedSets![0].sets[0].amount=3
+  now.performedSets![0].sets.push({number:2,kg:50,amount:10},{number:3,kg:45,amount:15})
+  expect(sessionLoadHighlights(now,history(before)).get(0)).toMatchObject({previous:{kg:50,reps:3},current:{kg:50,reps:10}})
+})

@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 
 const storageKey = (userId: string) => 'la-rest-clock:' + userId
-const initial = { preset: 90, endsAt: null as number | null, paused: null as number | null }
+const initial = { preset: 90, endsAt: null as number | null, paused: null as number | null, workout: null as string|null }
 let clock = initial
 let owner: string | null | undefined
 let signedInAt = 0
@@ -27,7 +27,7 @@ export function selectRestSession(user: { id: string; last_sign_in_at?: string; 
     if (saved?.login === nextLogin && Number.isInteger(saved.preset) && saved.preset > 0 && saved.preset <= 300 &&
         (saved.endsAt === null || Number.isSafeInteger(saved.endsAt) && saved.endsAt > 0) &&
         (saved.paused === null || Number.isInteger(saved.paused) && saved.paused > 0 && saved.paused <= maxRestSeconds && saved.endsAt === null)) {
-      clock = { preset: saved.preset, endsAt: saved.endsAt, paused: saved.paused }
+      clock = { preset: saved.preset, endsAt: saved.endsAt, paused: saved.paused, workout: typeof saved.workout==='string'?saved.workout:null }
     } else if (nextOwner) sessionStorage.removeItem(storageKey(nextOwner))
   } catch { /* The clock also works in memory. */ }
   listeners.forEach(listener => listener())
@@ -44,8 +44,11 @@ function update(change: Partial<typeof initial>) {
 const secondsLeft = (end: number) => Math.max(0, Math.ceil((end - Date.now()) / 1000))
 export const useRestPreset = () => useSyncExternalStore(subscribe, () => clock.preset)
 export const setRestPreset = (preset: number) => update({ preset })
-export const startRest = (seconds: number) => update({ endsAt: Date.now() + seconds * 1000, paused: null })
-export const resetRest = () => update({ endsAt: null, paused: null })
+export const startRest = (seconds:number, workout?:string) => update({endsAt:Date.now()+seconds*1000,paused:null,workout:workout??(clock.paused!==null?clock.workout:null)})
+export function finishWorkoutRest(workout:string) {
+  if(clock.workout===workout)resetRest()
+}
+export const resetRest = () => update({ endsAt: null, paused: null, workout:null })
 export const maxRestSeconds = 900
 export function extendRest() {
   if (clock.paused !== null) {
@@ -59,8 +62,12 @@ export function pauseRest() {
   if (left > 0) update({ endsAt: null, paused: left })
 }
 
-export function useRestClock(defaultSeconds?: number) {
+export function useRestClock(defaultSeconds?: number, workout?:string) {
   const snapshot = useSyncExternalStore(subscribe, () => clock)
+  useEffect(()=>{
+    // This tab can reopen after a different tab ended the original workout.
+    if(workout && clock.workout && clock.workout!==workout)finishWorkoutRest(clock.workout)
+  },[workout])
   const { endsAt, paused, preset } = snapshot
   const [, tick] = useState(0)
   const remaining = endsAt !== null ? secondsLeft(endsAt) : paused ?? defaultSeconds ?? preset

@@ -131,3 +131,11 @@
   .workspace--progress > :is(.attendance-summary,.progress-capture,.strength-snapshot,.progress-overview) { grid-column: auto; }
   .workspace--progress:has(.progress-entry) > .attendance-summary { grid-column: 1 / -1; }
 }
+
+@media (max-width:519px) {
+  .workspace--progress .capture-options { display:flex; flex-wrap:wrap; }
+  .workspace--progress .capture-options button { flex:1 1 0; min-width:min-content; }
+}
+@media (max-width:360px) {
+  .workspace--progress .capture-options button { flex-basis:calc(50% - 6px); }
+}

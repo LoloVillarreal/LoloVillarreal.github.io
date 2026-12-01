@@ -79,3 +79,9 @@
 @media(max-width:450px){
   .live-controls-line .live-pause span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
 }
+
+.session-recovery details { border-top:1px solid var(--line); padding:.75rem 0; }
+.session-recovery summary { cursor:pointer; font-weight:650; }
+.session-recovery ul { padding-inline-start:1.2rem; }
+.session-recovery li { margin-block:.3rem; overflow-wrap:anywhere; }
+.session-recovery [role=group] { margin-top:.75rem; }

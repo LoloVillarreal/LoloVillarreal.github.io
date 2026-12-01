@@ -57,22 +57,24 @@
 .glass .tool-launch-plates small { color: #e9f3ff; }
 .tool-menu .tool-row-icon { width: 35px; height: 35px; }
 .tool-menu summary { font-size: .9rem; }
-.food-guide { display: grid; gap: 14px; min-width: 0; }
-.food-guide .food-tabs { margin: 0; }
-.food-recipes { display: grid; gap: 9px; align-items: start; }
+.food-guide { display: grid; grid-template-columns:minmax(0,1fr); gap: 14px; min-width: 0; }
+.food-guide .food-tabs { display:flex; flex-wrap:wrap; margin:0; }
+.food-guide .food-tabs button { flex:1 1 0; min-width:min-content; }
+.food-recipes { display:grid; grid-template-columns:minmax(0,1fr); gap:9px; align-items:start; }
 .food-recipe { padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 15px; background: var(--surface); }
-.food-recipe summary {
+.food-recipe > summary {
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center;
   gap: clamp(9px, 3vw, 16px); padding: 0 14px 0 0; color: var(--text); list-style: none;
   min-height: 72px; font-size: 1rem; font-weight: 650; line-height: 1.25;
 }
-.food-recipe summary:focus-visible { outline-offset: -3px; }
-.food-recipe summary::-webkit-details-marker { display: none; }
-.food-recipe summary img { display: block; width: clamp(70px,20vw,98px); height: 76px; object-fit: cover; }
-.food-recipe summary svg { color: var(--olive); }
-.food-recipe[open] summary svg { transform: rotate(180deg); }
+.food-recipe > summary:focus-visible { outline-offset: -3px; }
+.food-recipe > summary::-webkit-details-marker { display: none; }
+.food-recipe > summary img { display: block; width: clamp(70px,20vw,98px); height: 76px; object-fit: cover; }
+.food-recipe > summary svg { color: var(--olive); }
+.food-recipe[open] > summary svg { transform: rotate(180deg); }
 .food-recipe-body { border-top: 1px solid var(--line); padding: 14px; }
-.food-recipe-body h3 { font-size: .85rem; margin: 12px 0 3px; }
+.food-swaps { margin-top:8px; border-top:1px solid var(--line); }
+.food-swaps > summary, .menu-reference > summary { cursor:pointer; padding:12px 0; min-height:44px; font-size:.9rem; font-weight:650; }
 .food-recipe-body p { margin: 0; color: var(--text); font-size: .9rem; line-height: 1.5; }
 .food-recipe-body .food-tip { margin-top: 10px; }
 .food-guide .food-reference { padding: 3px var(--panel-space,16px); }
@@ -87,7 +89,12 @@
   background-size:5px 5px; background-position:right 17px center,right 12px center; background-repeat:no-repeat;
 }
 @media(forced-colors:active){.food-reference select{appearance:auto;background-image:none;}}
-.food-reference [open] { padding-bottom: 12px; }
+.food-reference > details[open] { padding-bottom:12px; }
+.food-reference .menu-reference { border-bottom:1px solid var(--line); }
+@media (max-width:480px) {
+  .food-recipe > summary { min-height:56px; }
+  .food-recipe > summary img { height:56px; width:60px; }
+}
 .food-reference .menu-reference ul { list-style: none; padding: 0; margin: 8px 0; }
 .food-reference .menu-reference li { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0; font-size: .85rem; }
 .food-reference .menu-reference li span:last-child { flex-shrink: 0; font-variant-numeric: tabular-nums; color: var(--muted); }
@@ -103,3 +110,8 @@
   .tool-row:active .tool-row-icon { background: var(--olive); color: var(--on-accent); }
 }
 .plate-result{background:var(--surface2);padding:16px;border-radius:16px;margin-top:16px}.plate-result>span{display:inline-block;background:var(--surface);border:1px solid var(--line);padding:12px;border-radius:12px;margin:4px}.training-calendar-grid{grid-template-columns:repeat(7,minmax(0,1fr))}.training-calendar-day{min-width:0}.training-calendar-day.is-trained,.training-week-strip .is-trained{background:var(--olive)!important;color:var(--on-accent,white)!important}.training-calendar-day.is-trained .calendar-attendance-marker{color:inherit}.training-calendar-day.is-selected,.training-week-strip .selected{outline:2px solid var(--coral);outline-offset:-2px}.calendar-unrecorded{font-size:14px;color:var(--muted)}.attendance-month-summary{font-size:12px;color:var(--muted);margin:10px 0}.training-calendar.is-compact .training-calendar-legend{display:flex}.training-week-strip .week-status{font-size:8px;white-space:nowrap}.training-week-strip button{min-height:64px}.training-week-strip button svg{position:static}.training-calendar-day small{font-size:8px}.training-calendar-legend{gap:10px}.training-calendar-day.is-selected:not(.is-trained){background:var(--surface2);color:var(--text)}
+
+@media (max-width:519px) {
+  .tool-launchers { display:flex; flex-wrap:wrap; }
+  .tool-launchers .tool-launch { flex:1 1 0; min-width:min-content; }
+}

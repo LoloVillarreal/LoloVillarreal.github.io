@@ -4,9 +4,14 @@ import { hipGoalValid } from './hip-goal'
 export const machineNoteKey = (exerciseId: string) => 'machineNote:' + exerciseId
 export const machineNoteLimit = 240
 
+export function guideWeekValid(value:unknown):value is number {
+  return typeof value==='number'&&Number.isInteger(value)&&value>=1&&value<=12
+}
+
 export function fitnessPreferenceValid(key: string, value: unknown): boolean {
   if (key === 'gymInventory') return gymInventoryValid(value)
   if (key === 'hipGoal') return hipGoalValid(value)
+  if (key === 'guideWeek') return guideWeekValid(value)
   return /^machineNote:[A-Z0-9]{8}$/.test(key) && typeof value === 'string' &&
     value.trim().length > 0 && value.length <= machineNoteLimit
 }

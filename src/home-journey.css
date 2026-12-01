@@ -10,13 +10,13 @@
 .completed-icon { display: grid; width: 42px; height: 42px; place-items: center; border-radius: 50%; color: var(--on-accent); background: var(--olive); flex-shrink: 0; }
 .completed-actions { flex-wrap: wrap; gap: 6px; }
 .home-week-open { display:flex; align-items:center; justify-content:space-between; gap:12px; width:100%; padding:0; min-height:44px; border:0; background:none; color:var(--text); text-align:left; }
-.home-week-open > span { display:grid; gap:4px; }
+.home-week-open > span { display:grid; gap:4px; padding-block-start:6px; }
 .home-week-open strong { font-size:18px; }
 .home-week-open small,.home-week-open svg { color:var(--muted); }
 .home-week-card .home-week-hint { margin:10px 0 4px; color:var(--muted); font-size:12px; }
 .home-week-strip { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:2px; list-style:none; margin:0; padding:0; }
 .home-week-strip button { display:grid; justify-items:center; align-content:center; gap:4px; min-height:48px; width:100%; border:0; border-radius:9px; padding:2px; background:transparent; font-size:11px; color:var(--muted); }
-.home-week-strip i { display:grid; place-items:center; width:24px; height:24px; border-radius:50%; background:var(--surface2); }
+.home-week-strip i { display:grid; place-items:center; width:max-content; min-width:max(24px,1lh); min-height:max(24px,1lh); aspect-ratio:1; border-radius:50%; background:var(--surface2); }
 .home-week-strip i { font-style:normal; font-weight:650; }
 .home-week-strip .trained i { color:var(--on-accent); background:var(--olive); }
 .home-week-strip [aria-current=date] i { outline:1px solid var(--olive); outline-offset:2px; }
@@ -58,3 +58,12 @@
 .home-gym-copy { display:grid; gap:3px; }
 .home-gym-copy strong { font-size:1rem; line-height:1.2; }
 .home-gym-copy small { font-size:.8125rem; line-height:1.4; color:var(--quiet); }
+
+.simple-day-home .home-prepared { display:grid; gap:9px; }
+.simple-day-home .home-prepared h2, .home-prepared .day-date, .home-prepared .home-prepared-detail { margin:0; }
+.home-prepared .home-prepared-detail { color:var(--muted); line-height:1.45; }
+.home-prepared-actions { display:grid; gap:6px; margin-top:8px; }
+.home-prepared-actions button { min-height:44px; }
+.home-change-activity { display:flex; align-items:center; justify-content:center; gap:7px; color:var(--text); background:transparent; font-weight:650; }
+.settings-police-shortcut { display:flex; justify-content:space-between; align-items:center; width:100%; min-height:48px; padding:10px 16px; border:1px solid var(--line); border-radius:14px; color:var(--text); background:var(--surface); font-weight:650; text-align:left; }
+.card p.privacy-note { color:var(--text); }

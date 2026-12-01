@@ -132,3 +132,16 @@ it('reconoce series antiguas de variante desconocida sin atribuirles una tendenc
   expect(screen.getByText(/Tus series antiguas siguen en el calendario/)).toBeTruthy()
   expect(screen.queryByRole('combobox')).toBeNull()
 })
+
+it('elige un ejercicio del período al entrar y mantiene la selección explícita al cambiar de período',()=>{
+  const older=receipts[0]
+  const oldRows=['2024-06-03','2024-06-10','2024-06-17'].map(date=>({...older,date,exerciseNames:['Sentadilla antigua'],performedSets:[{...older.performedSets![0],hevyId:'CAFEF00D'}]}))
+  render(<TrainingInsights receipts={[...oldRows,...receipts]} today={today} complete onTraining={vi.fn()}/>)
+  fireEvent.click(screen.getByRole('button',{name:'Ejercicios'}))
+  const select=screen.getByRole('combobox',{name:'Ejercicio'}) as HTMLSelectElement
+  expect(select.value).toBe('1234ABCD:reps:total')
+  fireEvent.change(select,{target:{value:'CAFEF00D:reps:total'}})
+  fireEvent.click(screen.getByRole('button',{name:'7 días'}))
+  expect(select.value).toBe('CAFEF00D:reps:total')
+  expect(screen.getByText('Este ejercicio tiene series fuera del período seleccionado.')).toBeTruthy()
+})

@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { Check, Download } from 'lucide-react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { ChevronDown, Download } from 'lucide-react'
+import { SavedGifRows } from './SavedRoutineGifs'
 import { routineGifs } from './data/routine-gifs'
+import { catalogById } from './lib/exercise-library'
 import { useAccount } from './lib/account'
 import { gifGroupsChanged, isRoutineGifGroupSaved, isRoutineGifSaved, rememberRoutineGifs, saveRoutineGif } from './lib/routine-gif-cache'
 import type { Exercise } from './types'
@@ -12,19 +14,23 @@ export function RoutineGifDownload({exercises}: {exercises: readonly ExerciseSum
   const userId = useAccount().session?.user.id
   const unique = [...new Map(exercises.map(exercise => [exercise.hevyId, exercise])).values()]
   const ids = unique.filter(exercise => routineGifs[exercise.hevyId]).map(exercise => exercise.hevyId).join(',')
-  const missing = unique.filter(exercise => !routineGifs[exercise.hevyId])
+  const withoutGif = unique.filter(exercise => !routineGifs[exercise.hevyId])
+  const noPhoto = withoutGif.filter(exercise => catalogById.has(exercise.hevyId) && !catalogById.get(exercise.hevyId)?.thumbnail_url)
+  const photos = withoutGif.filter(exercise => !noPhoto.includes(exercise))
   if (!userId || !unique.length) return null
   return <div className="routine-gif-download">
     {ids && <DownloadButton key={userId + ':' + ids} selection={ids} userId={userId}/>}
-    {missing.length > 0 && <details className="routine-gif-missing">
-      <summary>{missing.length === 1 ? '1 ejercicio solo con foto' : missing.length + ' ejercicios solo con foto'}</summary>
-      <ul>{missing.map(exercise => <li key={exercise.hevyId}>{exercise.name}</li>)}</ul>
-    </details>}
+    {([[photos,'solo con foto'],[noPhoto,'sin imagen']] as const).map(([group,label])=>group.length>0&&<details className="routine-gif-missing" key={label}>
+      <summary>{group.length} {group.length===1?'ejercicio':'ejercicios'} {label}</summary>
+      <ul>{group.map(exercise=><li key={exercise.hevyId}>{exercise.name}</li>)}</ul>
+    </details>)}
   </div>
 }
 
 function DownloadButton({selection, userId}: {selection: string; userId: string}) {
   const ids = useMemo(() => selection.split(','), [selection])
+  const listId=useId()
+  const [showSaved,setShowSaved]=useState(false)
   const [saved, setSaved] = useState<string[]>([])
   const [phase, setPhase] = useState<'checking' | 'idle' | 'saving' | 'ready'>('checking')
   const [appReady, setAppReady] = useState(() => Boolean(navigator.serviceWorker?.controller))
@@ -65,7 +71,9 @@ function DownloadButton({selection, userId}: {selection: string; userId: string}
         ])
         if (!mounted || version !== checkVersion.current) return
         setSaved(ids.filter((_, index) => onDevice[index]))
-        setPhase(onDevice.every(Boolean) && grouped ? 'ready' : 'idle')
+        const ready=onDevice.every(Boolean) && grouped
+        setPhase(ready ? 'ready' : 'idle')
+        if(!ready)setShowSaved(false)
       } catch {
         if (mounted && version === checkVersion.current) setPhase('idle')
       }
@@ -115,24 +123,27 @@ function DownloadButton({selection, userId}: {selection: string; userId: string}
   const remaining = ids.filter(id => !saved.includes(id))
   const bytes = remaining.reduce((sum, id) => sum + routineGifs[id].bytes, 0)
   const megabytes = new Intl.NumberFormat('es-ES', {maximumFractionDigits: 1}).format(Math.max(0.1, bytes / 1_000_000))
-  const title = phase === 'ready' ? (appReady ? 'GIF listos sin conexión' : 'GIF guardados')
+  const title = phase === 'ready' ? 'Ver GIF guardados'
     : phase === 'saving' ? 'Descargando los GIF…'
     : error ? 'Reintentar descarga'
     : !remaining.length ? 'Guardar esta rutina sin conexión' : 'Descargar los GIF de la rutina'
   const detail = phase === 'checking' ? 'Comprobando este dispositivo…'
-    : phase === 'ready' && !appReady ? (navigator.serviceWorker
-      ? 'La primera vez, deja la app abierta y con conexión hasta que esté lista.'
-      : 'Este navegador necesita conexión para abrir la app.')
-    : phase === 'ready' ? ids.length + ' GIF en este dispositivo'
+    : phase === 'ready' ? ids.length + (ids.length===1?' GIF guardado en este dispositivo':' GIF guardados en este dispositivo')
     : phase === 'saving' || saved.length ? saved.length + ' de ' + ids.length + ' guardados'
     : ids.length + ' GIF · ' + megabytes + ' MB'
 
   return <>
     <button type="button" className="routine-gif-action"
-      disabled={phase !== 'idle'} onClick={download}>
-      {phase === 'ready' ? <Check size={19} aria-hidden="true"/> : <Download size={19} aria-hidden="true"/>}
+      disabled={phase === 'checking' || phase === 'saving'}
+      aria-expanded={phase==='ready'?showSaved:undefined} aria-controls={phase==='ready'?listId:undefined}
+      onClick={phase==='ready'?()=>setShowSaved(value=>!value):download}>
+      {phase === 'ready' ? <ChevronDown size={19} aria-hidden="true"/> : <Download size={19} aria-hidden="true"/>}
       <span>{title}<small>{detail}</small></span>
     </button>
+    {phase==='ready'&&<>
+      <div id={listId} hidden={!showSaved}>{showSaved&&<SavedGifRows ids={ids}/>}</div>
+      <p className="routine-offline-state" role="status">{appReady?'Guía disponible sin conexión.':navigator.serviceWorker?'Preparando la guía sin conexión. Deja la app abierta por el momento.':'Este navegador necesita conexión para abrir la app.'}</p>
+    </>}
     <span className="sr-only" role="status">{phase === 'saving' || phase === 'ready' ? title + ' · ' + detail : ''}</span>
     {error && <p className="routine-gif-error" role="alert">{error}</p>}
   </>

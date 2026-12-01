@@ -92,3 +92,8 @@
 .recent-routines li button span { display: grid; min-width: 0; }
 .recent-routines li strong { overflow-wrap: anywhere; }
 .recent-routines li small { font-size: .75rem; color: var(--muted); line-height: 1.5; }
+
+.library-alternatives { display:flex; align-items:center; flex-wrap:wrap; gap:.45rem; }
+.library-alternatives h3 { width:100%; margin:.35rem 0 0; font-size:.9rem; }
+.library-alternatives .secondary { min-height:44px; font-size:.85rem; }
+.library-alternatives details { width:100%; }

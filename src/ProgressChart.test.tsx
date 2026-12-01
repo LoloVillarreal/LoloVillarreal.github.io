@@ -41,3 +41,15 @@ it('distingue por altura dos mediciones de una misma fecha al tocar la gráfica'
   fireEvent.click(chart,{clientX:312,clientY:14})
   expect(screen.getByText('60 kg')).toBeTruthy()
 })
+
+it('muestra la distancia a la meta en kilos o repeticiones y abre la sesión del punto elegido',()=>{
+  const open=vi.fn()
+  render(<ProgressChart kind="strength" goal={{kg:52.5,reps:8}} onDate={open} points={[
+    {id:'a',date:'2026-11-23',value:51.25,reps:9},{id:'b',date:'2026-11-30',value:52.5,reps:6}
+  ]}/>)
+  expect(screen.getByText('2 repeticiones para la meta con esta carga.')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button',{name:'Registro anterior'}))
+  expect(screen.getByText('1,25 kg hasta la carga objetivo.')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button',{name:/Ver sesión del/}))
+  expect(open).toHaveBeenCalledWith('2026-11-23')
+})

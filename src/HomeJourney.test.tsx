@@ -82,16 +82,16 @@ it.each(['Inicio','Entrenos'])('ofrece elegir antes del plan guardado y conserva
   render(origin==='Inicio'
     ?<HomeScreen go={vi.fn()} reader={null} startTraining={vi.fn()} onStrength={vi.fn()} onOpenPlates={vi.fn()}/>
     :<TrainingScreen date={wednesday} setDate={vi.fn()} notify={vi.fn()} reader={null} bookmark={null} setReader={vi.fn()} finish={vi.fn()} onDirtyChange={vi.fn()}/>)
+  expect(screen.getByRole('button',{name:'Empezar cardio'})).toBeTruthy()
+  if(origin==='Inicio')fireEvent.click(screen.getByRole('button',{name:'Cambiar actividad'}))
   const opener=screen.getByRole('button',{name:'Cardio'})
-  const savedStart=screen.getByRole('button',{name:'Empezar cardio'})
-  expect(opener.compareDocumentPosition(savedStart) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   expect(screen.queryByRole('button',{name:'Fuerza'})).toBeNull()
   opener.focus()
   fireEvent.click(opener)
-  expect(document.activeElement).toBe(screen.getByRole('heading',{name:'Prepara tu cardio'}))
+  await waitFor(()=>expect(document.activeElement).toBe(screen.getByRole('heading',{name:'Prepara tu cardio'})))
   fireEvent.click(screen.getByRole('button',{name:'Caminata'}))
   fireEvent.click(screen.getByRole('button',{name:'Cancelar cambio'}))
-  await waitFor(()=>expect(document.activeElement).toBe(screen.getByRole('button',{name:'Cardio'})))
+  await waitFor(()=>expect(document.activeElement).toBe(screen.getByRole('button',{name:origin==='Inicio'?'Cambiar actividad':'Cardio'})))
   expect(account.values[key]).toBe(original)
   expect(account.set).not.toHaveBeenCalled()
 })
@@ -120,5 +120,16 @@ it('abre la calculadora o todas las herramientas sin registrar ni empezar el ent
   fireEvent.click(screen.getByRole('button',{name:'Ver todas las herramientas'}))
   expect(go).toHaveBeenCalledWith('nutrition')
   expect(startTraining).not.toHaveBeenCalled()
+  expect(account.set).not.toHaveBeenCalled()
+})
+
+it('reanuda desde la copia de la sesión cuando la cuenta todavía no se ha recuperado',()=>{
+  const date='2026-11-12',startTraining=vi.fn()
+  vi.setSystemTime(new Date(date+'T12:00:00'))
+  account.complete=false
+  const reader={date,index:1,plan:planFromRoutine(workoutDays[0])}
+  render(<HomeScreen go={vi.fn()} reader={reader} startTraining={startTraining} onStrength={vi.fn()} onOpenPlates={vi.fn()}/>)
+  fireEvent.click(screen.getByRole('button',{name:/Continuar entrenamiento/}))
+  expect(startTraining).toHaveBeenCalledWith(date,1)
   expect(account.set).not.toHaveBeenCalled()
 })

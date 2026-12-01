@@ -1,3 +1,4 @@
+import { weightFormat } from './lib/weight-format'
 import { useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useAccount } from './lib/account'
@@ -6,13 +7,14 @@ import { isoDate, parseDate, shortDate } from './lib/dates'
 import { goalComparison, hipGoalValid, type HipGoal, type HipMark } from './lib/hip-goal'
 import { monthSummary, moveMonth } from './lib/progress-month'
 
-const kg = (value: number) => new Intl.NumberFormat('es-ES', { maximumFractionDigits: 3 }).format(value) + ' kg'
+
+const kg = (value: number) => weightFormat.format(value) + ' kg'
 const labelSeries = (mark: HipMark) => kg(mark.hipThrustKg) +
   (mark.hipThrustReps === undefined ? '' : ' × ' + mark.hipThrustReps)
 const sameGoal = (value: unknown, goal?: HipGoal) => value === undefined ? goal === undefined :
   hipGoalValid(value) && value.kg === goal?.kg && value.reps === goal.reps
 
-export function HipGoalPanel({ marks, source }: { marks: HipMark[]; source?: string }) {
+export function HipGoalPanel({ marks, source, onSession }: { marks: HipMark[]; source?: string; onSession?:(date:string)=>void }) {
   const account = useAccount()
   const stored = account.confirmedValues.hipGoal
   const goal = hipGoalValid(stored) ? stored : undefined
@@ -24,6 +26,7 @@ export function HipGoalPanel({ marks, source }: { marks: HipMark[]; source?: str
   const sending = useRef(false)
   const latest = marks[marks.length - 1]
   const comparison = goal && goalComparison(goal, marks)
+  const bestLoad = marks.reduce<number|undefined>((best,mark)=>best===undefined?mark.hipThrustKg:Math.max(best,mark.hipThrustKg),undefined)
   const canSave = account.complete && navigator.onLine && !busy && !account.saving
 
   function close() {
@@ -81,7 +84,8 @@ export function HipGoalPanel({ marks, source }: { marks: HipMark[]; source?: str
       {comparison.achieved ? <p className="goal-achieved">Alcanzada el {shortDate(comparison.achieved.date)} · {labelSeries(comparison.achieved)}</p> :
         comparison.bestReps > 0 ? <p>Tu mejor serie con al menos {kg(goal.kg)} es de {comparison.bestReps} {comparison.bestReps === 1 ? 'repetición' : 'repeticiones'}.</p> :
         comparison.reachedLoad ? <p>Ya registraste esa carga o más. Anota las repeticiones de la serie para compararla.</p> :
-        !latest ? <p>Cuando anotes una serie, podrás compararla con tu meta.</p> : null}
+        bestLoad!==undefined ? <p>Te faltan {kg(goal.kg-bestLoad)} para la carga objetivo.</p> : <p>Cuando anotes una serie, podrás compararla con tu meta.</p>}
+      {onSession&&comparison.achieved&&<button type="button" className="text-button" onClick={()=>onSession(comparison.achieved!.date)}>Ver sesión de la meta</button>}
       {latest && latest.id !== comparison.achieved?.id && <p className="small-note">Última marca · {shortDate(latest.date)} · {labelSeries(latest)}{latest.hipThrustReps === undefined ? ' · sin repeticiones anotadas' : ''}</p>}
     </> : !draft && <p className="small-note">Puedes elegir el peso y las repeticiones que te gustaría alcanzar.</p>}
     {draft && <form className="hip-goal-form" aria-busy={busy} onSubmit={event=>{ event.preventDefault(); void change('save') }}>

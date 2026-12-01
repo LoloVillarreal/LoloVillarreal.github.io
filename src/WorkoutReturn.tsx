@@ -3,14 +3,24 @@ import { useId } from 'react'
 import { attendanceEntryValid } from './lib/attendance'
 import { shortDate } from './lib/dates'
 import { exerciseById, exerciseImage } from './lib/exercise-library'
-import { currentExerciseIndex, formatSessionDuration, useElapsedSeconds, type GuidePosition } from './lib/guide-position'
+import { ownsConfirmedReceipt, currentExerciseIndex, formatSessionDuration, useElapsedSeconds, type GuidePosition } from './lib/guide-position'
 import { trainingEntryValid } from './lib/training-plan'
 import './workout-return.css'
 
-export function pendingWorkout(reader: GuidePosition | null, values: Record<string, unknown>, today: string, confirmed = values) {
+export function pendingWorkout(reader: GuidePosition | null, values: Record<string, unknown>, today: string, confirmed = values, complete = true) {
   if (!reader || reader.date > today) return null
   const { date } = reader
-  const saved = values['training:' + date]
+  const saved = values['training:' + date] ?? (!complete?reader.plan:undefined)
+  const receipt=confirmed['attendance:'+date]
+  if(ownsConfirmedReceipt(reader,receipt))return null
+  const conflict=attendanceEntryValid('attendance:'+date,receipt)
+  if(conflict && (reader.clock||reader.setLog||reader.plan)){
+    return {date,index:reader.index,clock:reader.clock,routine:'Borrador de entrenamiento',title:'Revisar mi borrador',image:undefined,
+      detail:shortDate(date)+' · Hay otro registro de esta fecha',conflict:true,awaiting:false}
+  }
+  if(reader.submission && !conflict)return {
+    date,index:reader.index,clock:reader.clock,routine:reader.submission.title,title:'Ver resumen pendiente',image:undefined,
+    detail:shortDate(date)+' · Pendiente de confirmar en tu cuenta',conflict:false,awaiting:true}
   if (!trainingEntryValid('training:' + date, saved) || saved.type === 'recovery') return null
   if (attendanceEntryValid('attendance:' + date, confirmed['attendance:' + date])) return null
 
@@ -19,7 +29,7 @@ export function pendingWorkout(reader: GuidePosition | null, values: Record<stri
   if (saved.type === 'strength' && !exercise) return null
   const step = exercise ? `Ejercicio ${index + 1} de ${saved.exercises.length}` : `Cardio · ${saved.cardio.minutes} min previstos`
   return {
-    date, index, clock: reader.clock, routine: saved.title, title: exercise?.name ?? saved.title, image: exercise && exerciseImage(exercise),
+    date, index, conflict:false,awaiting:false,clock: reader.clock, routine: saved.title, title: exercise?.name ?? saved.title, image: exercise && exerciseImage(exercise),
     detail: date === today ? step : `${shortDate(date)} · ${step}`,
   }
 }
@@ -31,8 +41,8 @@ export function WorkoutReturn({ workout, typing = false, home = false, onResume 
 }) {
   const seconds = useElapsedSeconds(workout.clock)
   const paused = workout.clock?.runningSince === null
-  const state = !workout.clock ? 'Sesión pendiente' : paused ? 'Entrenamiento en pausa' : 'Entrenamiento en curso'
-  const action = paused ? 'Reanudar' : 'Continuar'
+  const state = workout.conflict?'Borrador pendiente de revisar':workout.awaiting?'Resumen pendiente':!workout.clock ? 'Sesión pendiente' : paused ? 'Entrenamiento en pausa' : 'Entrenamiento en curso'
+  const action = workout.conflict?'Revisar':workout.awaiting?'Ver resumen':paused ? 'Reanudar' : 'Continuar'
   const timeId = useId()
   return <section className={'workout-return'+(home?' workout-return--home':'')} data-typing={typing || undefined} aria-label={state}>
     <div className="workout-return-heading">

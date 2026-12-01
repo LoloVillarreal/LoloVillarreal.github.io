@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { ArrowLeft, Calculator, ChevronRight } from 'lucide-react'
 import type { LatestHipMark } from './lib/gym-inventory'
 import { barbellHipThrustId } from './lib/hip-goal'
+import { weightFormat } from './lib/weight-format'
 import { parseDate } from './lib/dates'
 import './exercise-weight.css'
 
@@ -48,7 +49,7 @@ export function ExerciseWeightButton({ exerciseName, hevyId }: { exerciseName: s
       {last?.hipThrustKg!==undefined&&<button type="button" className="exercise-last-load" aria-label="Usar este peso"
         aria-describedby={lastMarkId} aria-haspopup="dialog" onClick={e=>openCalculator(e.currentTarget,last.hipThrustKg)}>
         <span className="last-load-copy" id={lastMarkId}><small>{last.source==='barbell'?'Última sesión con barra':'Última marca manual'}<span className="last-load-detail"> · <time dateTime={last.date}>{new Intl.DateTimeFormat('es-ES',{day:'numeric',month:'short',year:'numeric'}).format(parseDate(last.date))}</time></span></small>
-          <strong>{last.hipThrustKg.toLocaleString('es-ES')} kg<span className="last-load-detail">{last.hipThrustReps!==undefined?` × ${last.hipThrustReps} reps`:''}{last.source==='barbell'&&<small> · máx. del día</small>}</span></strong></span>
+          <strong>{weightFormat.format(last.hipThrustKg)} kg<span className="last-load-detail">{last.hipThrustReps!==undefined?` × ${last.hipThrustReps} reps`:''}{last.source==='barbell'&&<small> · máx. del día</small>}</span></strong></span>
         <span className="last-load-action"><span>Usar este peso</span><ChevronRight size={14} aria-hidden="true"/></span>
       </button>}
     </div>

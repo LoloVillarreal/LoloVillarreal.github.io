@@ -100,3 +100,8 @@ export function validPerformedSets(value: unknown, namesLength: number): value i
   const plannedCount = namesLength - replacedGroups.length
   return plannedCount <= 30 && replacedGroups.every((group, i) => group.exerciseIndex === plannedCount + i)
 }
+
+export function compareSetPerformance(first:{kg:number;reps:number}, second:{kg:number;reps:number}, assisted=false) {
+  const loadDifference = assisted ? second.kg-first.kg : first.kg-second.kg
+  return loadDifference || first.reps-second.reps
+}

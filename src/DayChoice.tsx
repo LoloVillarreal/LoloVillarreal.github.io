@@ -21,6 +21,8 @@ type DayChoiceProps = {
   initialKind?: TrainingPlan['type']
   onBegin: () => void
   onSaved: (start: boolean) => void
+  pendingDate?:string
+  onOpenPending?:()=>void
   returnToRecord?: boolean
   previousPlan?: TrainingPlan
   onCancel?: () => void
@@ -47,7 +49,7 @@ export function ActivityMenu({date,onChoose}:{date:string;onChoose:(kind:Trainin
     </div>
   </>
 }
-export function DayChoice({date,initialKind,onBegin,onSaved,onCancel,previousPlan,returnToRecord=false,onDirtyChange=noDirtyChange}:DayChoiceProps) {
+export function DayChoice({date,initialKind,onBegin,onSaved,onCancel,previousPlan,pendingDate,onOpenPending,returnToRecord=false,onDirtyChange=noDirtyChange}:DayChoiceProps) {
   const account=useAccount()
   const [kind,setKind]=useState(initialKind)
   const [routineDay,setRoutineDay]=useState<number>()
@@ -58,6 +60,11 @@ export function DayChoice({date,initialKind,onBegin,onSaved,onCancel,previousPla
   const [recent,setRecent]=useState<{date:string;plan:TrainingPlan}|null>(null)
   const [recentsOpen,setRecentsOpen]=useState(false)
   const today=isoDate()
+  const otherSession=!!pendingDate&&pendingDate!==date
+  const hasOtherSession=useRef(otherSession)
+  hasOtherSession.current=otherSession
+  const pendingLink=otherSession&&date===today?<p className="small-note">Hay un entrenamiento pendiente del {shortDate(pendingDate!)}. Puedes preparar el de hoy.
+    {onOpenPending&&<button type="button" className="text-button" onClick={onOpenPending}>Ver sesión pendiente</button>}</p>:null
   const recents=useMemo(()=>kind==='strength'&&account.complete
     ?recentStrengthRoutines(account.confirmedValues,date,today):[],[kind,account.complete,account.confirmedValues,date,today])
   const previous=useRef(previousPlan)
@@ -106,7 +113,7 @@ export function DayChoice({date,initialKind,onBegin,onSaved,onCancel,previousPla
     requestAnimationFrame(()=>heading.current?.focus({preventScroll:true}))
   }
   async function save(start=false) {
-    if(sending.current||!ready||!online||!account.complete)return
+    if(sending.current||!ready||!online||!account.complete||start&&otherSession)return
     let plan:TrainingPlan
     if(kind==='strength'&&strength)plan=planFromRoutine(strength)
     else if(kind==='cardio')plan={...planFromRoutine(workoutDays.find(day=>day.type==='cardio')!),title:cardioLabel(activity),cardio:{activity,minutes:duration}}
@@ -126,7 +133,7 @@ export function DayChoice({date,initialKind,onBegin,onSaved,onCancel,previousPla
         written.current=true
       }
       await account.flush()
-      if(alive.current)onSaved(startAfterSave.current)
+      if(alive.current)onSaved(startAfterSave.current&&!hasOtherSession.current)
     } catch(e) {
       if(alive.current)setError(e instanceof Error?e.message:'No se pudo confirmar la elección. Reintenta con conexión.')
     } finally {
@@ -134,7 +141,7 @@ export function DayChoice({date,initialKind,onBegin,onSaved,onCancel,previousPla
       if(alive.current)setBusy(false)
     }
   }
-  if(custom)return <TrainingPlanner date={date} newRoutine={{previous:previous.current,allowStart:!returnToRecord,short:recent?false:short,fromRecent:!!recent}}
+  if(custom)return <>{pendingLink}<TrainingPlanner date={date} newRoutine={{previous:previous.current,allowStart:!returnToRecord&&!otherSession,short:recent?false:short,fromRecent:!!recent}}
     initial={recent?.plan??{...planFromRoutine(workoutDays[0]),title:'Mi rutina',exercises:[]}}
     onDirtyChange={setCustomDirty} onCancel={()=>{
       setCustom(false);setRecent(null)
@@ -143,7 +150,7 @@ export function DayChoice({date,initialKind,onBegin,onSaved,onCancel,previousPla
         const target=trigger??customButton.current
         target?.focus({preventScroll:true})
       })
-    }} onSaved={onSaved}/>
+    }} onSaved={onSaved}/></>
   return <section className={'card day-choice'+(!kind?' day-choice-index':'')}>
     <p className="day-date">{new Intl.DateTimeFormat('es-ES',{weekday:'long',day:'numeric',month:'long'}).format(parseDate(date))}</p>
     {kind&&<button type="button" className="choice-type-back" disabled={busy||written.current}
@@ -199,10 +206,11 @@ export function DayChoice({date,initialKind,onBegin,onSaved,onCancel,previousPla
     </section>}
     {kind==='strength' && strength && <RoutineGifDownload key={date} exercises={strength.exercises}/>}
     {kind&&ready&&<div className="choice-save-actions">
-      {date===isoDate()&&kind!=='recovery'&&!returnToRecord&&online&&!written.current&&<button type="button" className="primary full" disabled={busy||!account.complete} onClick={()=>save(true)}>
+      {pendingLink}
+      {!otherSession&&date===isoDate()&&kind!=='recovery'&&!returnToRecord&&online&&!written.current&&<button type="button" className="primary full" disabled={busy||!account.complete} onClick={()=>save(true)}>
         <Play size={17} aria-hidden="true"/>{busy?'Guardando…':'Guardar y empezar'}
       </button>}
-      <button type="button" className={date===isoDate()&&kind!=='recovery'&&!returnToRecord&&online&&!written.current?'text-button':'primary full'} disabled={busy||!online||!account.complete}
+      <button type="button" className={!otherSession&&date===isoDate()&&kind!=='recovery'&&!returnToRecord&&online&&!written.current?'text-button':'primary full'} disabled={busy||!online||!account.complete}
         onClick={()=>save(false)}>{busy?'Guardando…':written.current?'Reintentar guardado':kind==='recovery'?'Guardar descanso':'Guardar mi elección'}</button>
     </div>}
     {!account.complete&&online&&!account.loading&&<button className="text-button" onClick={()=>account.refresh().catch(()=>setError('No se pudo cargar el plan. Reintenta con conexión.'))}>Cargar mis datos para elegir</button>}

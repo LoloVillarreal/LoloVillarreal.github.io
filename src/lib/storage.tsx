@@ -14,13 +14,23 @@ const Context=createContext<Storage|null>(null)
 export function StorageProvider({children}:{children:ReactNode}){
   const [values,setValues]=useState<Record<string,unknown>>({})
   const [ready,setReady]=useState(false)
+  const [temporary,setTemporary]=useState(false)
   const [saving,setSaving]=useState(false)
   const [error,setError]=useState('')
   const pending=useRef(new Map<string,unknown>())
   const running=useRef<Promise<void>|null>(null)
   const current=useRef(values)
-  const refresh=async()=>{const next=await getLocalState();current.current=next;setValues(next);setReady(true);setError('')}
-  useEffect(()=>{refresh().catch(()=>setError('No se puede abrir el almacenamiento de este dispositivo.'))},[])
+  const refresh=async()=>{
+    try{
+      const stored=await getLocalState()
+      const next={...stored,...Object.fromEntries(pending.current)}
+      current.current=next;setValues(next);setReady(true);setTemporary(false);setError('')
+    }catch(error){
+      setError('No se puede abrir el almacenamiento de este dispositivo.')
+      throw error
+    }
+  }
+  useEffect(()=>{void refresh().catch(()=>{})},[])
   const flush=():Promise<void>=>{
     if(running.current)return running.current
     if(!pending.current.size)return Promise.resolve()
@@ -42,14 +52,20 @@ export function StorageProvider({children}:{children:ReactNode}){
     current.current={...current.current,[key]:value}
     setValues(current.current)
     pending.current.set(key,value)
-    void flush().catch(()=>{})
+    if(!temporary)void flush().catch(()=>{})
   }
   useEffect(()=>{
     const guard=(e:BeforeUnloadEvent)=>{if(pending.current.size){e.preventDefault();e.returnValue=''}}
     window.addEventListener('beforeunload',guard)
     return()=>window.removeEventListener('beforeunload',guard)
   },[])
-  if(!ready)return <div className="splash"><div className="logo-mark">G</div>{error?<><p role="alert">{error}</p><button className="primary" onClick={()=>refresh().catch(()=>{})}>Reintentar</button></>:<p>Abriendo tus datos…</p>}</div>
+  if(!ready&&!temporary)return <div className="splash">
+    <img className="koala-logo" src="./plan-la-koala.png" alt="" width="64" height="64"/>
+    {error?<><p role="alert">{error}</p>
+      <button className="primary" type="button" onClick={()=>setTemporary(true)}>Continuar con mi cuenta</button>
+      <button className="text-button" type="button" onClick={()=>void refresh().catch(()=>{})}>Reintentar almacenamiento</button>
+    </>:<p>Abriendo tus datos…</p>}
+  </div>
   return <Context.Provider value={{values,set,flush,refresh,saving,error}}>{children}</Context.Provider>
 }
 

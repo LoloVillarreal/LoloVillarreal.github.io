@@ -10,3 +10,5 @@
 .routine-gif-error, .routine-gif-missing { margin: 4px 0; font-size: .82rem; }
 .routine-gif-missing summary { min-height: 44px; align-content: center; color: var(--muted); }
 .routine-gif-missing ul { margin: 0; padding-inline-start: 22px; }
+.routine-offline-state { margin:5px 0; color:var(--text); font-size:.8rem; }
+.routine-gif-action[aria-expanded="true"] > svg { transform:rotate(180deg); }

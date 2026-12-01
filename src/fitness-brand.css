@@ -43,7 +43,7 @@
   color:var(--quiet); font:650 12px/1.25 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
 }
 .brand-signature b { background:var(--pine); color:var(--sheet); padding:3px 5px; border-radius:4px; font-size:9px; letter-spacing:.1em; text-transform:uppercase; }
-.app-shell .topbar h1 { color:var(--pine); letter-spacing:-.045em; font-size:clamp(22px,5.4vw,30px); margin-top:3px; }
+.app-shell .topbar h1 { -webkit-hyphens:auto; hyphens:auto; color:var(--pine); letter-spacing:-.045em; font-size:clamp(22px,5.4vw,30px); margin-top:3px; }
 .fitness-viewport .header-actions .icon-button,.access-shell header .icon-button {
   color:var(--pine); background:var(--sheet); border:1px solid var(--rule); box-shadow:none;
 }
@@ -120,6 +120,14 @@
 .fitness-viewport .workspace :is(button,a,summary):focus-visible,.access-shell :is(button,input,summary):focus-visible { outline:3px solid var(--olive); outline-offset:2px; }
 .home-decision .day-choice-index :is(button,a):focus-visible { outline-color:var(--hero-text); }
 @media(max-width:519px) {
+  .workspace .day-choice-index .choice-menu { display:flex; flex-wrap:wrap; }
+  .workspace .day-choice-index .choice-menu-row { flex:1 1 0; min-width:min-content; }
+  .workspace .saved-day-shortcut { flex-wrap:wrap; }
+  .workspace .saved-plan-link { flex:1 1 max-content; max-width:100%; }
+  .date-browser .training-week-strip { display:flex; flex-wrap:wrap; }
+  .date-browser .training-week-strip button { flex:1 1 0; min-width:min-content; max-width:30%; }
+  .workspace .theme-options { display:flex; flex-wrap:wrap; }
+  .workspace .theme-option { flex:1 1 0; min-width:min-content; }
   .day-choice-index .choice-menu-copy small { display:none; }
 }
 @media(min-width:760px) {

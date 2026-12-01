@@ -2,17 +2,19 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronRight, Dumbbell, Heart, Ruler, Scale } from 'lucide-react'
 import { AccountGate, useAccount, useCloudValue } from './lib/account'
 import { attendanceFromValues } from './lib/attendance'
+import { weightFormat } from './lib/weight-format'
 import { hipThrustProgress, movingAverage } from './lib/calculations'
 import { isoDate, parseDate, shortDate, validDate } from './lib/dates'
-import { emptyProgress, progressDraft, progressEntry } from './lib/progress-entry'
-import { barbellHipMarks, dailyBarbellBest, hipMarksThrough } from './lib/hip-goal'
+import { emptyProgress, progressDraft, progressEntry, mergeProgressEdit, resolveProgressEdit, ProgressEditConflict } from './lib/progress-entry'
+import { barbellHipMarks, dailyBarbellBest, hipGoalDayStatus, hipGoalValid, hipMarksThrough } from './lib/hip-goal'
+import { progressDraftValid } from './lib/db'
 import { TrainingInsights } from './TrainingInsights'
 import { HipGoalPanel, MonthlyReport } from './ProgressMilestones'
 import type { Exercise, ProgressDraft, ProgressLog } from './types'
 
 const ProgressChart = lazy(() => import('./ProgressChart'))
 const chartLoading = <p role="status">Cargando gráfica…</p>
-const fmt=(n:number)=>new Intl.NumberFormat('es-ES',{maximumFractionDigits:1}).format(n)
+const fmt=weightFormat.format
 const markDate=(date:string)=>new Intl.DateTimeFormat('es-ES',{day:'numeric',month:'short',year:'numeric'}).format(parseDate(date))
 const energyLabels=['Muy baja','Baja','Normal','Buena','Mucha energía']
 type Notify=(message:string)=>void
@@ -28,14 +30,15 @@ function draftCategory(draft:ProgressDraft,hide:boolean):Capture|null{
 }
 const hasDraft=(form:ProgressDraft)=>['weight','waist','hip','hipThrustKg','hipThrustReps','sleep','notes'].some(key=>String(form[key as keyof ProgressDraft]??'').trim())||form.energy!==''
 function sameDraft(a:ProgressDraft,b:ProgressDraft) {
-  return (Object.keys(b) as (keyof ProgressDraft)[]).every(key=>(a[key]??'')===(b[key]??''))
+  return (Object.keys(b) as (keyof ProgressDraft)[]).filter(key=>key!=='base'&&key!=='newDay').every(key=>(a[key]??'')===(b[key]??''))
 }
 function Metric({label,value,sub}:{label:string;value:string;sub:string}){return <article className="metric"><p>{label}</p><strong>{value}</strong><small>{sub}</small></article>}
 
 type ProgressProps={hide:boolean;notify:Notify;onTraining:(date?:string)=>void;initialCapture?:'strength';initialExercise?:Exercise}
 
 export function ProgressScreen({hide,notify,onTraining,initialCapture,initialExercise}:ProgressProps){
-  return <AccountGate><ProgressDashboard hide={hide} notify={notify} onTraining={onTraining} initialCapture={initialCapture} initialExercise={initialExercise}/></AccountGate>
+  const owner=useAccount().session?.user.id??''
+  return <AccountGate><ProgressDashboard key={owner} hide={hide} notify={notify} onTraining={onTraining} initialCapture={initialCapture} initialExercise={initialExercise}/></AccountGate>
 }
 
 function ProgressDashboard({hide,notify,onTraining,initialCapture,initialExercise}:ProgressProps){
@@ -49,16 +52,45 @@ function ProgressDashboard({hide,notify,onTraining,initialCapture,initialExercis
   const [hipSource,setHipSource]=useState<'manual'|'barbell'>()
   const showBarbell=barbellMarks.length>0&&(hipSource!=='manual'||!manualMarks.length)
   const confirmedMarks=showBarbell?barbellMarks:manualMarks
+  const hipGoal=hipGoalValid(account.confirmedValues.hipGoal)?account.confirmedValues.hipGoal:undefined
+  const chartGoalStatuses=useMemo(()=>{
+    const byDate=new Map<string,typeof confirmedMarks>()
+    if(hipGoal)for(const mark of confirmedMarks){const day=byDate.get(mark.date)??[];day.push(mark);byDate.set(mark.date,day)}
+    return new Map([...byDate].map(([date,day])=>[date,hipGoalDayStatus(hipGoal!,day)]))
+  },[confirmedMarks,hipGoal])
   const hipSourceLabel=showBarbell?'Series con barra':'Marcas manuales'
-  const [form,setForm]=useCloudValue<ProgressDraft>('progressDraft',emptyProgress)
+  const owner=account.session?.user.id
+  const draftKey=owner?'la-progress-pending:'+owner:undefined
+  const [form,updateForm]=useState<ProgressDraft>(()=>{
+    try {
+      const draft=draftKey&&JSON.parse(sessionStorage.getItem(draftKey)??'null')
+      if(progressDraftValid(draft))return {...draft,photo:''}
+    } catch { /* The form also works in memory. */ }
+    return emptyProgress()
+  })
+  const formState=useRef(form)
+  function setForm(change:ProgressDraft|((previous:ProgressDraft)=>ProgressDraft)){
+    const next=typeof change==='function'?change(formState.current):change
+    formState.current=next
+    updateForm(next)
+    if(!draftKey)return
+    try {
+      if((!next.base && !hasDraft(next)) || (next.base && sameDraft(next,progressDraft(next.base))))sessionStorage.removeItem(draftKey)
+      else sessionStorage.setItem(draftKey,JSON.stringify({...next,photo:''}))
+    } catch { /* The current tab still holds the draft. */ }
+  }
+  const legacy=account.confirmedValues.progressDraft
+  const legacyLog=progressDraftValid(legacy)?confirmedLogs.find(log=>log.id===legacy.id||(!legacy.base&&log.date===legacy.date)):undefined
+  const legacyPending=progressDraftValid(legacy)&&hasDraft(legacy)&&(!legacyLog||!sameDraft({...legacy,id:legacyLog.id},progressDraft(legacyLog)))
   const [goal,setGoal]=useCloudValue('personalGoal','')
   const [capture,setCapture]=useState<Capture|null>(hide?null:'weight'),[open,setOpen]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState('')
+  const [conflict,setConflict]=useState<ProgressEditConflict|null>(null)
   const [deleted,setDeleted]=useState<ProgressLog|null>(null)
   const formRef=useRef<HTMLElement>(null)
   const captureMenu=useRef<HTMLElement>(null)
   const launcher=useRef<HTMLElement|null>(null)
   const existing=logs.find(log=>log.id===form.id)
-  const pendingDraft=existing?!sameDraft(form,progressDraft(existing)):Boolean(hasDraft(form))
+  const pendingDraft=form.base?!sameDraft(form,progressDraft(form.base)):existing?!sameDraft(form,progressDraft(existing)):Boolean(hasDraft(form))
   const weights=movingAverage(confirmedLogs),lastWeight=weights[weights.length-1],firstWeight=weights[0]
   const {history:strength,best,first,latest,gain}=hipThrustProgress(showBarbell?dailyBarbellBest(barbellMarks):manualMarks)
   const [strengthExpanded,setStrengthExpanded]=useState(false)
@@ -71,10 +103,10 @@ function ProgressDashboard({hide,notify,onTraining,initialCapture,initialExercis
   const begin=(kind:Capture,trigger?:HTMLElement)=>{
     if(!pendingDraft){const previous=latestOnDate(isoDate());setForm(previous?progressDraft(previous):emptyProgress())}
     launcher.current=trigger??null
-    setCapture(kind);setOpen(true);setMessage('');focusForm()
+    setConflict(null);setCapture(kind);setOpen(true);setMessage('');focusForm()
   }
   const closeForm=()=>{
-    setOpen(false)
+    setOpen(false);setConflict(null)
     requestAnimationFrame(()=>{
       const target=launcher.current?.isConnected?launcher.current:captureMenu.current?.querySelector<HTMLButtonElement>(`button[data-category="${capture}"]`)??captureMenu.current?.querySelector('button')
       target?.focus()
@@ -88,25 +120,37 @@ function ProgressDashboard({hide,notify,onTraining,initialCapture,initialExercis
       begin(initialCapture)
     }
   },[initialCapture,account.loading])
-  const edit=(log:ProgressLog,trigger:HTMLElement)=>{if(pendingDraft&&!confirm('Hay un borrador pendiente. ¿Quieres sustituirlo por este registro?'))return;const draft=progressDraft(log);launcher.current=trigger;setForm(draft);setCapture(draftCategory(draft,hide));setOpen(true);setMessage('');focusForm()}
+  const edit=(log:ProgressLog,trigger:HTMLElement)=>{if(pendingDraft&&!confirm('Hay un borrador pendiente. ¿Quieres sustituirlo por este registro?'))return;const draft=progressDraft(log);setConflict(null);launcher.current=trigger;setForm(draft);setCapture(draftCategory(draft,hide));setOpen(true);setMessage('');focusForm()}
   const changeDate=(date:string)=>{
     if(!validDate(date)||date===form.date)return
+    if(form.base&&form.base.date>today&&date<=today){
+      if(logs.some(log=>log.date===date&&log.id!==form.id)){setMessage('Ya hay un registro en esa fecha. Elige otro día.');return}
+      setConflict(null);setForm({...form,date});setMessage('Se corregirá la fecha de este registro al guardar.');return
+    }
     if(pendingDraft&&!confirm('Al cambiar de fecha se cargará el registro de ese día. ¿Quieres dejar este borrador?'))return
-    const previous=latestOnDate(date);setForm(previous?progressDraft(previous):emptyProgress(date));if(hide)setCapture(null);setMessage('')
+    setConflict(null);const previous=latestOnDate(date);setForm(previous?progressDraft(previous):emptyProgress(date));if(hide)setCapture(null);setMessage('')
   }
   const save=async()=>{
     let log:ProgressLog
     try{log=progressEntry(form)}catch(error){setMessage((error as Error).message);return}
     setBusy(true);setMessage('')
     try{
-      await account.flush()
-      if(!existing){const previous=latestOnDate(log.date);if(previous){setMessage('Ya hay un registro de esta fecha. Ábrelo desde el historial para completar sus datos.');return}log.id=`day-${log.date}`}
+      if(!existing&&!form.base){const previous=latestOnDate(log.date);log.id=previous?.id??`day-${log.date}`}
       const savedDraft={...form,id:log.id}
       if(form.id!==log.id)setForm(savedDraft)
-      account.set(`progress:${log.id}`,log);await account.flush()
-      setForm(previous=>sameDraft(previous,savedDraft)?emptyProgress():previous);await account.flush();closeForm();notify('Progreso guardado en tu cuenta.')
-    }catch{setMessage('No se pudo confirmar el guardado. Conservamos tu borrador; reintenta con conexión.')}
+      await account.editConfirmed(`progress:${log.id}`,current=>mergeProgressEdit(form,log,current))
+      setForm(previous=>sameDraft(previous,savedDraft)?emptyProgress():previous);closeForm();notify('Progreso guardado en tu cuenta.')
+    }catch(error){
+      if(error instanceof ProgressEditConflict){setConflict(error);setMessage(error.message)}
+      else setMessage('No se pudo confirmar el guardado. Conservamos tu borrador; reintenta con conexión.')
+    }
     finally{setBusy(false)}
+  }
+  function resolveConflict(keepMine:boolean){
+    if(!conflict)return
+    if(conflict.latest){setForm(resolveProgressEdit(form,conflict,keepMine));setMessage('Revisa el registro y pulsa Guardar para confirmarlo.')}
+    else{setForm({...form,id:`day-${form.date}`,newDay:true,base:undefined});setMessage('El borrador está listo para guardarse como un registro nuevo.')}
+    setConflict(null)
   }
   const setField=(key:keyof ProgressDraft,value:string)=>setForm(previous=>({...previous,[key]:value}))
   const weightDelta=lastWeight&&firstWeight?lastWeight.weight!-firstWeight.weight!:undefined
@@ -118,6 +162,7 @@ function ProgressDashboard({hide,notify,onTraining,initialCapture,initialExercis
         return <button className="secondary" key={id} data-category={id} disabled={busy} onClick={event=>begin(id,event.currentTarget)}><Icon size={18} aria-hidden="true"/>{label}</button>
       })}</div>
       {pendingDraft&&<button className="text-button draft-resume" onClick={event=>{launcher.current=event.currentTarget;setCapture(draftCategory(form,hide));setMessage('');setOpen(true);focusForm()}}>Continuar {existing?'edición':'borrador'} del {shortDate(form.date)}<ChevronRight size={16}/></button>}
+      {!pendingDraft&&legacyPending&&<button className="text-button draft-resume" onClick={event=>{launcher.current=event.currentTarget;setForm({...legacy,date:validDate(legacy.date)?legacy.date:today,photo:''});setCapture(draftCategory(legacy,hide));setOpen(true);setMessage('');focusForm()}}>Recuperar borrador anterior{validDate(legacy.date)?` del ${shortDate(legacy.date)}`:''}<ChevronRight size={16}/></button>}
     </section>}
     {open&&<section ref={formRef} tabIndex={-1} className="card progress-entry" aria-label="Registro de progreso"><div className="section-head"><h2>{existing?'Editar registro':'Nuevo registro'}</h2><button className="text-button" disabled={busy} onClick={closeForm}>Cerrar</button></div><p className="small-note">{existing?'Los demás datos de esta fecha se conservan.':'Elige los datos que quieras anotar para esta fecha.'}</p>
       <form onSubmit={event=>{event.preventDefault();void save()}}><fieldset className="progress-inputs" disabled={busy}>
@@ -130,9 +175,12 @@ function ProgressDashboard({hide,notify,onTraining,initialCapture,initialExercis
         {capture==='wellbeing'&&<fieldset><legend>Cómo te has sentido</legend><p id="energy-help">¿Cómo te has sentido de energía hoy?</p><p className="small-note">Valora cómo te has sentido durante el día, de muy baja energía a mucha energía.</p><div className="energy-scale" role="group" aria-labelledby="energy-help">{energyLabels.map((label,index)=><button type="button" key={label} aria-pressed={form.energy===index+1} onClick={()=>setForm(previous=>({...previous,energy:previous.energy===index+1?'':index+1}))}><b>{index+1}</b><span>{label}</span></button>)}</div><p className="small-note">{form.energy===''?'Sin registrar · opcional':'Toca de nuevo tu selección para dejarla sin registrar.'}</p><label>Horas dormidas la noche anterior<input inputMode="decimal" value={form.sleep} onChange={e=>setField('sleep',e.target.value)} placeholder="Opcional, por ejemplo 7,5"/></label></fieldset>}
         <label>Nota (opcional)<textarea maxLength={2000} value={form.notes} onChange={e=>setField('notes',e.target.value)} placeholder="Algo que quieras recordar"/></label>
         {message&&<p className="warning" role="alert">{message}</p>}
-        <button className="primary full" disabled={busy||account.saving||!navigator.onLine}>{busy?'Confirmando en tu cuenta…':existing?'Guardar cambios':'Guardar registro'}</button>
+        {conflict&&<div className="button-row" aria-label="Resolver cambio de otro dispositivo">
+          {conflict.latest?<><button className="secondary" type="button" onClick={()=>resolveConflict(false)}>Usar los cambios de la cuenta</button><button className="text-button" type="button" onClick={()=>resolveConflict(true)}>Mantener mis cambios</button></>:<button className="secondary" type="button" onClick={()=>resolveConflict(true)}>Preparar como registro nuevo</button>}
+        </div>}
+        <button className="primary full" disabled={busy||!!conflict||account.saving||!account.complete||!navigator.onLine}>{busy?'Confirmando en tu cuenta…':existing?'Guardar cambios':'Guardar registro'}</button>
         {pendingDraft&&<button className="text-button account-switch" type="button" disabled={busy} onClick={()=>{if(confirm('¿Descartar este borrador? Los registros guardados se conservan.')){setForm(emptyProgress());closeForm()}}}>Descartar borrador</button>}
-        <p className="small-note">{navigator.onLine?'Al cerrar, podrás continuar este borrador.':'Sin conexión. Vuelve a conectarte para guardar este registro.'}</p>
+        <p className="small-note">{navigator.onLine?'El borrador se conserva en esta pestaña. Al guardar, podrás ver el registro en tus otros dispositivos.':'Sin conexión. Vuelve a conectarte para guardar este registro.'}</p>
       </fieldset></form>
     </section>}
     <section className="card hip-thrust-card strength-snapshot" aria-labelledby="strength-heading">
@@ -142,21 +190,22 @@ function ProgressDashboard({hide,notify,onTraining,initialCapture,initialExercis
         <button type="button" aria-pressed={!showBarbell} onClick={()=>setHipSource('manual')}>Marcas manuales</button>
       </div>}
       {!account.complete?<p className="progress-empty">Conéctate para cargar tus marcas de hip thrust.</p>:best&&first&&latest?<>
-        <p className="record-label">Tu carga máxima</p>
+        <p className="record-label">{best.hipThrustReps===undefined?'Mayor carga anotada':'Tu carga máxima'}</p>
         <p className="strength-latest"><strong>{fmt(best.hipThrustKg!)} <small>kg</small></strong>
           {best.hipThrustReps!==undefined&&<span>× {best.hipThrustReps} reps</span>}
         </p>
         <time dateTime={best.date}>{markDate(best.date)}</time>
+        {best.hipThrustReps===undefined&&<p className="small-note">Esta carga se anotó sin repeticiones.</p>}
         <p className="small-note">{showBarbell?'Series de hip thrust con barra registradas en Entrenos.':'Marcas añadidas desde el registro de Progreso.'}</p>
         {gain>0&&<p className="record-gain">+{fmt(gain)} kg desde tu primera marca</p>}
-        {strength.length>1?<details onToggle={event=>setStrengthExpanded(event.currentTarget.open)}>
+        {(strength.length>1||!!hipGoal)?<details onToggle={event=>setStrengthExpanded(event.currentTarget.open)}>
           <summary>Ver evolución del hip thrust</summary>
           <div className="strength-metrics">{([['Primera marca',first],['Última marca',latest]] as const).map(([label,log])=><Metric key={label} label={label} value={`${fmt(log.hipThrustKg!)} kg`} sub={`${markDate(log.date)}${log.hipThrustReps===undefined?'':' · '+log.hipThrustReps+' reps'}`}/>)}</div>
-          {strengthExpanded&&<Suspense fallback={chartLoading}><ProgressChart kind="strength" points={strength.map(log=>({id:log.id,date:log.date,value:log.hipThrustKg}))}/></Suspense>}
+          {strengthExpanded&&<Suspense fallback={chartLoading}><ProgressChart kind="strength" points={strength.map(log=>({id:log.id,date:log.date,value:log.hipThrustKg,reps:log.hipThrustReps,goalStatus:chartGoalStatuses.get(log.date)}))} goal={hipGoal} onDate={showBarbell?onTraining:undefined}/></Suspense>}
           <p className="small-note">Compara marcas de la misma variante, recorrido y repeticiones.</p>
         </details>:<p className="small-note">Con tu próxima marca podrás comparar las dos sesiones.</p>}
       </>:<p className="progress-empty">Anota la carga de una serie de hip thrust con barra en Entrenos o añade una marca desde Progreso.</p>}
-      <HipGoalPanel key={account.session?.user.id} marks={confirmedMarks} source={hipSourceLabel}/>
+      <HipGoalPanel key={account.session?.user.id} marks={confirmedMarks} source={hipSourceLabel} onSession={showBarbell?onTraining:undefined}/>
     </section>
     <MonthlyReport hipSource={hipSourceLabel} attendance={attendance} marks={confirmedMarks} complete={account.complete} onDate={onTraining}/>
     <section className="card progress-overview"><h2>Peso corporal</h2>

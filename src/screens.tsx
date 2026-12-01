@@ -15,16 +15,18 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type
 import { Apple, ArrowLeft, Calculator, Check, ChevronDown, ChevronRight, Dumbbell, Heart, ListOrdered, Play, Salad } from 'lucide-react'
 import { workoutDays, hevyExport } from './data/training'
 import { foods, menu } from './data/nutrition'
-import { bmi, carbsForCalories, dayNutrients, hipThrustProgress, macroCalories, maintenanceRange, mifflin, movingAverage } from './lib/calculations'
-import { backupJson, download, progressCsv } from './lib/files'
+import { dayNutrients } from './lib/calculations'
+import { attendanceCsv, backupJson, download, progressCsv } from './lib/files'
 import { loadBackup, validateBackup } from './lib/db'
 import { useStorage, useStored } from './lib/storage'
-import { AccountGate, AccountPanel, useAccount, useCloudValue } from './lib/account'
+import { AccountGate, AccountPanel, useAccount } from './lib/account'
 import { addDays, isoDate, parseDate, shortDate, validDate, weekDates } from './lib/dates'
-import type { AppSettings, Backup, CalculatorProfile, Exercise, NavSection, ProgressDraft, ProgressLog, WorkoutDay, WorkoutLog } from './types'
+import type { AppSettings, Backup, Exercise, NavSection, ProgressDraft, ProgressLog, WorkoutDay, WorkoutLog } from './types'
 import { currentExerciseIndex, type GuidePosition, type SessionClock } from './lib/guide-position'
-import { attendanceEntryValid } from './lib/attendance'
-import TodayReplacement from './TodayReplacement'
+import { attendanceEntryValid, attendanceFromValues, type Attendance } from './lib/attendance'
+import { PendingSessionSummary, SessionRecovery } from './SessionRecovery'
+import { canCloseConfirmed, workoutClockKey } from './lib/guide-position'
+import { samePlan } from './lib/today-replacement'
 import { TrainingPlanner } from './TrainingPlanner'
 import { LoveNote } from './LoveNote'
 import { ActivityMenu, DayChoice } from './DayChoice'
@@ -43,22 +45,21 @@ const dateLabel=(date:string)=>new Intl.DateTimeFormat('es-ES',{weekday:'long',d
 type Notify=(message:string)=>void
 type Setter<T>=(value:SetStateAction<T>)=>void
 const failure='No se ha podido guardar. Tus cambios siguen en pantalla; reintenta.'
-function Metric({label,value,sub}:{label:string;value:string;sub:string}){return <article className="metric"><p>{label}</p><strong>{value}</strong><small>{sub}</small></article>}
-function Empty({text}:{text:string}){return <p className="empty">{text}</p>}
 
-function SavedDayChoice({date,plan,onChoose,onStart,onDetails,edit=false}:{
-  date:string;plan:TrainingPlan;onChoose:(kind:TrainingPlan['type'])=>void;onStart:()=>void;onDetails:()=>void;edit?:boolean
+function SavedDayChoice({date,plan,onChoose,onStart,onDetails,edit=false,pendingDate,onOpenPending}:{
+  date:string;plan:TrainingPlan;onChoose:(kind:TrainingPlan['type'])=>void;onStart:()=>void;onDetails:()=>void;edit?:boolean;pendingDate?:string;onOpenPending?:()=>void
 }){
   const viewOnly=date!==isoDate()
-  const action=viewOnly?'Consultar guía':plan.type==='recovery'?'Ver descanso':plan.type==='cardio'?'Empezar cardio':'Empezar entrenamiento'
+  const resumePending=!viewOnly && !!pendingDate && pendingDate!==date && !!onOpenPending
+  const action=resumePending?'Ver sesión pendiente':viewOnly?'Consultar guía':plan.type==='recovery'?'Ver descanso':plan.type==='cardio'?'Empezar cardio':'Empezar entrenamiento'
   return <section className={'card day-choice day-choice-index saved-day-choice'+(edit?' training-overview':'')} tabIndex={-1}>
     <p className="day-date">{dateLabel(date)}</p>
     <h2>{date===isoDate()?'¿Qué quieres hacer hoy?':'¿Qué quieres hacer este día?'}</h2>
     <ActivityMenu date={date} onChoose={onChoose}/>
     <div className="saved-day-shortcut">
       <button type="button" className="saved-plan-link" onClick={onDetails} aria-label={(edit?'Editar detalles: ':'Ver el plan de hoy: ')+plan.title}><span><small>Tu plan guardado</small><strong>{plan.title}</strong></span><ChevronRight size={16} aria-hidden="true"/></button>
-      <button className="secondary" disabled={plan.type==='strength'&&!plan.exercises.length} aria-label={action} onClick={onStart}>
-        {viewOnly?<ChevronRight size={15} aria-hidden="true"/>:<Play size={15} aria-hidden="true"/>}{viewOnly?'Consultar guía':plan.type==='recovery'?'Ver guía':'Empezar'}
+      <button className="secondary" disabled={!resumePending&&plan.type==='strength'&&!plan.exercises.length} aria-label={action} onClick={resumePending?onOpenPending:onStart}>
+        {viewOnly?<ChevronRight size={15} aria-hidden="true"/>:<Play size={15} aria-hidden="true"/>}{resumePending?'Ver sesión pendiente':viewOnly?'Consultar guía':plan.type==='recovery'?'Ver guía':'Empezar'}
       </button>
     </div>
   </section>
@@ -75,9 +76,9 @@ export function HomeScreen({go,reader,startTraining,onStrength,onOpenPlates,onDi
   const account=useAccount(),today=isoDate(),saved=account.values[`training:${today}`]
   const hasPlan=trainingEntryValid(`training:${today}`,saved)
   const [pickingDate,setPickingDate]=useState(''),[startChosen,setStartChosen]=useState(false)
-  const initialKind=useRef<TrainingPlan['type']>()
+  const changeActivity=useRef<HTMLButtonElement>(null)
   const confirmed = account.confirmedValues ?? account.values
-  const activeWorkout = pendingWorkout(reader,account.values,today,confirmed)
+  const activeWorkout = pendingWorkout(reader,account.values,today,confirmed,account.complete)
   useEffect(()=>{
     if(startChosen&&hasPlan){setStartChosen(false);startTraining(today,0)}
   },[startChosen,hasPlan,today,startTraining])
@@ -91,7 +92,7 @@ export function HomeScreen({go,reader,startTraining,onStrength,onOpenPlates,onDi
     date, trained: date <= today && attendanceEntryValid('attendance:' + date, confirmed['attendance:' + date])
   }))
   const trainingDays = weekStrip.filter(day => day.trained).length
-  const showNext = !account.loading && !account.error && pickingDate!==today &&
+  const showNext = !activeWorkout && !waitingForPlan && !account.loading && !account.error && pickingDate!==today &&
     (trainedToday || parseDate(today).getDay()===3 || (hasPlan && saved.type==='recovery'))
   let nextDate = addDays(today,1)
   if(showNext) {
@@ -119,17 +120,28 @@ export function HomeScreen({go,reader,startTraining,onStrength,onOpenPlates,onDi
           <div><small>Entrenamiento registrado</small><h2>{attendance.title}</h2></div>
         </div>
         <div className="completed-actions">
-          <button className="secondary" onClick={()=>go('training',today)}>Ver mi registro<ChevronRight size={16}/></button>
+          <button className="primary" onClick={()=>go('training',today)}>Ver mi registro<ChevronRight size={16}/></button>
           {attendance.type==='strength' && <button className="text-button" onClick={onStrength}>Anotar marca de hip thrust</button>}
         </div>
       </section> : !hasPlan || pickingDate===today ? <>
-        <DayChoice key={today} date={today} initialKind={hasPlan&&pickingDate===today?initialKind.current:undefined} previousPlan={hasPlan?saved:undefined} onCancel={()=>{
+        <DayChoice key={today} date={today} previousPlan={hasPlan?saved:undefined} onCancel={()=>{
           setPickingDate('')
-          requestAnimationFrame(()=>document.getElementById('choose-activity-'+initialKind.current)?.focus())
+          requestAnimationFrame(()=>changeActivity.current?.focus())
         }} onDirtyChange={onDirtyChange} onBegin={()=>setPickingDate(today)}
           onSaved={start=>{setPickingDate('');onDirtyChange?.(false);setStartChosen(start)}}/>
-      </> : <SavedDayChoice date={today} plan={saved} onChoose={kind=>{initialKind.current=kind;setPickingDate(today)}}
-        onStart={()=>startTraining(today,0)} onDetails={()=>go('training',today)}/>}
+      </> : <section className="card home-prepared">
+        <p className="day-date">{dateLabel(today)}</p>
+        <h2>{saved.title}</h2>
+        <p className="home-prepared-detail">{saved.type==='strength'?saved.exercises.length+' '+(saved.exercises.length===1?'ejercicio':'ejercicios'):saved.type==='cardio'?saved.cardio.minutes+' min · '+saved.cardio.activity:'Día de recuperación'}</p>
+        <div className="home-prepared-actions">
+          <button type="button" className="primary" onClick={()=>{
+            if(saved.type==='strength'&&!saved.exercises.length)setPickingDate(today)
+            else if(saved.type==='recovery')go('training',today)
+            else startTraining(today,0)
+          }}>{saved.type==='recovery'?<ChevronRight size={17} aria-hidden="true"/>:<Play size={17} aria-hidden="true"/>}{saved.type==='cardio'?'Empezar cardio':saved.type==='recovery'?'Ver descanso':saved.exercises.length?'Empezar entrenamiento':'Elegir ejercicios'}</button>
+          <button type="button" className="home-change-activity" ref={changeActivity} onClick={()=>setPickingDate(today)}>Cambiar actividad<ChevronRight size={16} aria-hidden="true"/></button>
+        </div>
+      </section>}
     </div>
     <div className="home-notebook">
     {showNext && <button className="next-strength-link" onClick={()=>go('training',nextDate)}>
@@ -164,50 +176,40 @@ export function HomeScreen({go,reader,startTraining,onStrength,onOpenPlates,onDi
         <ChevronRight size={18} aria-hidden="true"/>
       </button>
     </section>
-    <div className="card simple-day-links home-secondary-links">
-      <WeekPlan/>
-    </div>
     </div>
   </div>
 }
 
 export function MoreScreen({tab,setTab,settings,saveSettings,legacyAvailable,notify}:{tab:'calc'|'tips'|'settings';setTab:(tab:'calc'|'tips'|'settings')=>void;settings:AppSettings;saveSettings:Setter<AppSettings>;legacyAvailable:boolean;notify:Notify}){
   return <><div className="segmented settings-sections" role="group" aria-label="Apartados de ajustes">{([['settings','Mi cuenta'],['tips','Ayuda']] as const).map(([id,label])=><button key={id} className={tab===id?'active':''} aria-pressed={tab===id} onClick={()=>setTab(id)}>{label}</button>)}</div>{tab==='tips'?<>
+    <section className="card simple-day-links"><WeekPlan from="Ayuda"/></section>
     <section className="card simple-day-links"><a href="#prueba-gimnasio"><span><strong>Practicar con un ejemplo</strong><small>Prueba una sesión sin cambiar tu plan ni tu progreso.</small></span><ChevronRight size={18} aria-hidden="true"/></a></section>
     <section className="card install-card"><Apple/><div><h2>Llévala a tu pantalla de inicio</h2><ol><li>Abre la web en Safari del iPhone.</li><li>Toca Compartir.</li><li>Elige «Añadir a pantalla de inicio».</li><li>Abre el plan e inicia sesión con tu cuenta.</li></ol></div></section>
   </>:<SettingsScreen settings={settings} saveSettings={saveSettings} legacyAvailable={legacyAvailable} notify={notify}/>}</>
 }
 
-export function Calculators({notify}:{notify:Notify}){
-  const account=useAccount()
-  const [v,setV]=useCloudValue<CalculatorProfile>('calculator',{age:'',height:'',weight:'',activity:1.55,sex:'female',calories:'',protein:'',fat:''})
-  const validBody=[v.age,v.height,v.weight].every(x=>x!==''&&Number.isFinite(+x)&&+x>0)
-  const validMacros=[v.calories,v.protein,v.fat].every(x=>x!==''&&Number.isFinite(+x)&&+x>=0)&&+v.calories>0
-  const b=validBody?bmi(+v.weight,+v.height):0,basal=validBody?mifflin({weightKg:+v.weight,heightCm:+v.height,age:+v.age,sex:v.sex}):0,maint=maintenanceRange(basal,v.activity),carbs=validMacros?carbsForCalories(+v.calories,+v.protein,+v.fat):0
-  const incompatible=validMacros&&+v.protein*4+ +v.fat*9>+v.calories
-  return <><section className="card"><p className="eyebrow">TUS DATOS, RECORDADOS EN TU CUENTA</p><h2>IMC y energía estimada</h2><div className="form-grid"><label>Edad<input type="number" min="1" value={v.age} onChange={e=>setV(p=>({...p,age:e.target.value}))}/></label><label>Altura (cm)<input type="number" min="1" value={v.height} onChange={e=>setV(p=>({...p,height:e.target.value}))}/></label><label>Peso para el cálculo (kg)<input type="number" min="1" step=".1" value={v.weight} onChange={e=>setV(p=>({...p,weight:e.target.value}))}/></label><label>Fórmula<select value={v.sex} onChange={e=>setV(p=>({...p,sex:e.target.value as 'female'|'male'}))}><option value="female">Mifflin mujer</option><option value="male">Mifflin hombre</option></select></label><label>Actividad<select value={v.activity} onChange={e=>setV(p=>({...p,activity:+e.target.value}))}><option value="1.2">Sedentaria</option><option value="1.375">Ligera</option><option value="1.55">Moderada</option><option value="1.725">Alta</option></select></label></div>{validBody?<div className="result-grid"><Metric label="IMC" value={fmt(b,1)} sub="No mide grasa corporal"/><Metric label="Metabolismo basal" value={`${fmt(basal)} kcal`} sub="Estimación de energía en reposo"/><Metric label="Mantenimiento estimado" value={`${fmt(maint.low)}–${fmt(maint.high)}`} sub="kcal/día · rango orientativo"/></div>:<Empty text="Introduce edad, altura y peso positivos para ver la estimación."/>}<p className="source-note">Son estimaciones poblacionales, no una prescripción clínica ni un objetivo automático de alimentación.</p></section><section className="card"><h2>Distribución de macronutrientes</h2><p>Introduce una referencia que hayas elegido para explorar la distribución.</p><div className="form-grid"><label>Calorías de referencia<input type="number" min="1" value={v.calories} onChange={e=>setV(p=>({...p,calories:e.target.value}))}/></label><label>Proteína de referencia (g)<input type="number" min="0" value={v.protein} onChange={e=>setV(p=>({...p,protein:e.target.value}))}/></label><label>Grasas de referencia (g)<input type="number" min="0" value={v.fat} onChange={e=>setV(p=>({...p,fat:e.target.value}))}/></label></div>{incompatible?<p className="warning">Proteína y grasas ya superan las calorías introducidas. Revisa la combinación.</p>:validMacros?<div className="result-callout"><strong>{fmt(+v.protein)} g proteína · {fmt(+v.fat)} g grasas · {fmt(carbs)} g carbohidratos</strong><span>Suma: {fmt(macroCalories(+v.protein,carbs,+v.fat))} kcal</span></div>:<Empty text="Completa los tres campos con valores válidos."/>}<button className="secondary full" disabled={!validMacros||incompatible} onClick={async()=>{account.set('goalDraft',{calorieTarget:v.calories,proteinTarget:v.protein,fatTarget:v.fat,carbTarget:String(carbs)});try{await account.flush();notify('Referencia guardada en tu cuenta.')}catch{notify(failure)}}}>Guardar esta referencia</button></section></>
-}
-
 function SettingsScreen({settings,saveSettings,legacyAvailable,notify}:{settings:AppSettings;saveSettings:Setter<AppSettings>;legacyAvailable:boolean;notify:Notify}){
   const account=useAccount(),storage=useStorage()
   const [candidate,setCandidate]=useState<Backup|null>(null),[busy,setBusy]=useState(false)
-  const cloudLogs=Object.entries(account.values).filter(([key])=>key.startsWith('progress:')).map(([,value])=>value as ProgressLog)
+  const cloudLogs=Object.entries(account.confirmedValues??{}).filter(([key])=>key.startsWith('progress:')).map(([,value])=>value as ProgressLog)
+  const hasWorkouts=attendanceFromValues(account.confirmedValues??{}).length>0
   const copyingUnavailable=busy||account.loading||account.saving||!account.complete
   const downloadBackup=(data:Backup)=>download(backupJson(data),`plan-la-copia-${isoDate()}.json`)
-  const exportCloud=async(format:'json'|'csv')=>{
+  const exportCloud=async(format:'json'|'progress'|'training')=>{
     if(copyingUnavailable)return
     setBusy(true)
     try{
       const backup=await account.getBackup()
       if(format==='json')downloadBackup(backup)
-      else download(progressCsv(backup.progressLogs),`progreso-${isoDate()}.csv`,'text/csv')
+      else if(format==='progress')download(progressCsv(backup.progressLogs),`medidas-y-marcas-${isoDate()}.csv`,'text/csv')
+      else download(attendanceCsv(backup.localState??{}),`entrenos-y-series-${isoDate()}.csv`,'text/csv')
     }catch{notify('No se pudo obtener una copia completa. Actualiza tus datos y vuelve a intentarlo.')}
     finally{setBusy(false)}
   }
   const readFile=async(file?:File)=>{if(!file)return;try{const data=JSON.parse(await file.text());if(!validateBackup(data))throw new Error();setCandidate(data)}catch{notify('El archivo no es una copia válida. No se ha cambiado ningún dato.')}}
   const restore=async()=>{if(!candidate||copyingUnavailable)return;setBusy(true);try{await account.restore(candidate,downloadBackup);setCandidate(null);notify('Copia restaurada en tu cuenta.')}catch{notify('No se pudo confirmar la restauración. Actualiza tus datos antes de reintentar.')}finally{setBusy(false)}}
-  return <><AccountPanel/><section className="card"><h2>El espacio de Lolo</h2><p>Organiza tu preparación con la misma cuenta del plan.</p><button className="secondary full" onClick={()=>{location.hash='#police'}}>Entrar al apartado Policía Nacional</button></section><section className="card"><h2>A tu manera</h2><p>Apariencia</p><div className="theme-options" role="group" aria-label="Elegir apariencia">{themes.map(theme=><button key={theme.id} className={`theme-option theme-option--${theme.id}`} aria-pressed={currentTheme(settings)===theme.id} onClick={()=>saveSettings(v=>({...v,theme:theme.id,darkMode:theme.id==='dark'}))}><span className="theme-sample" aria-hidden="true"><i/><i/><i/></span><strong>{theme.label}</strong><span>{theme.id==='glass'?'Blanco y multicolor':theme.id==='dark'?'Suave por la noche':'Cálido y natural'}</span></button>)}</div><label className="toggle-row">Ocultar peso y medidas<input type="checkbox" checked={settings.hideSensitive} onChange={e=>saveSettings(v=>({...v,hideSensitive:e.target.checked}))}/></label><p className="privacy-note">La guía y sus imágenes funcionan sin conexión tras cargarse. El progreso y las calculadoras se guardan en una cuenta privada en Supabase; necesitan conexión para sincronizar. Al cerrar sesión, sus datos salen de la pantalla.</p></section>
-    {account.session&&<section className="card"><h2>Tus copias de seguridad</h2>{!account.complete&&<p role="status">Para exportar o restaurar, primero carga la cuenta completa desde «Actualizar datos».</p>}<div className="button-stack"><button className="primary" disabled={copyingUnavailable} onClick={()=>void exportCloud('json')}>Exportar copia de mi cuenta</button><button className="secondary" disabled={copyingUnavailable||!cloudLogs.length} onClick={()=>void exportCloud('csv')}>Exportar progreso CSV</button><label className="file-label">Importar copia JSON<input type="file" accept="application/json" onChange={e=>{void readFile(e.target.files?.[0]);e.target.value=''}}/></label></div>{candidate&&<div className="import-review"><h3>Revisar antes de restaurar</h3><p>{candidate.progressLogs.length} registros de progreso y {Object.keys(candidate.localState??{}).filter(key=>key.startsWith('training:')).length} entrenamientos planificados y {Object.keys(candidate.localState??{}).filter(key=>key.startsWith('attendance:')).length} días entrenados. Se sustituirán los datos de esta cuenta y se descargará primero una copia de la versión actual.</p><p className="small-note">Las fotos y los registros de entreno de versiones anteriores no se subirán a la nube.</p><div className="button-row"><button className="primary" disabled={copyingUnavailable} onClick={restore}>Restaurar y sustituir mis datos</button><button className="secondary" onClick={()=>setCandidate(null)}>Cancelar</button></div></div>}</section>}
+  return <><AccountPanel/><button type="button" className="settings-police-shortcut" onClick={()=>{location.hash='#police'}}>Panel de Policía Nacional<ChevronRight size={17} aria-hidden="true"/></button><section className="card"><h2>A tu manera</h2><p>Apariencia</p><div className="theme-options" role="group" aria-label="Elegir apariencia">{themes.map(theme=><button key={theme.id} className={`theme-option theme-option--${theme.id}`} aria-pressed={currentTheme(settings)===theme.id} onClick={()=>saveSettings(v=>({...v,theme:theme.id,darkMode:theme.id==='dark'}))}><span className="theme-sample" aria-hidden="true"><i/><i/><i/></span><strong>{theme.label}</strong><span>{theme.id==='glass'?'Blanco y multicolor':theme.id==='dark'?'Suave por la noche':'Cálido y natural'}</span></button>)}</div><label className="toggle-row">Ocultar peso y medidas<input type="checkbox" checked={settings.hideSensitive} onChange={e=>saveSettings(v=>({...v,hideSensitive:e.target.checked}))}/></label><p className="privacy-note">La guía y las imágenes que hayas cargado se pueden consultar sin conexión. Tu progreso y tus calculadoras se sincronizan con tu cuenta privada cuando hay internet.</p></section>
+    {account.session&&<section className="card"><h2>Tus copias de seguridad</h2>{!account.complete&&<p role="status">Para exportar o restaurar, primero carga la cuenta completa desde «Actualizar datos».</p>}<div className="button-stack"><button className="primary" disabled={copyingUnavailable} onClick={()=>void exportCloud('json')}>Exportar copia de mi cuenta</button><button className="secondary" disabled={copyingUnavailable||!cloudLogs.length} onClick={()=>void exportCloud('progress')}>Exportar medidas y marcas (CSV)</button><button className="secondary" disabled={copyingUnavailable||!hasWorkouts} onClick={()=>void exportCloud('training')}>Exportar entrenos y series (CSV)</button><label className="file-label">Importar copia JSON<input type="file" accept="application/json" onChange={e=>{void readFile(e.target.files?.[0]);e.target.value=''}}/></label></div>{candidate&&<div className="import-review"><h3>Revisar antes de restaurar</h3><p>{candidate.progressLogs.length} registros de progreso y {Object.keys(candidate.localState??{}).filter(key=>key.startsWith('training:')).length} entrenamientos planificados y {Object.keys(candidate.localState??{}).filter(key=>key.startsWith('attendance:')).length} días entrenados. Se sustituirán los datos de esta cuenta y se descargará primero una copia de la versión actual.</p><p className="small-note">Las fotos y los registros de entreno de versiones anteriores no se subirán a la nube.</p><div className="button-row"><button className="primary" disabled={copyingUnavailable} onClick={restore}>Restaurar y sustituir mis datos</button><button className="secondary" onClick={()=>setCandidate(null)}>Cancelar</button></div></div>}</section>}
     {legacyAvailable&&<section className="card"><h2>Datos de la versión anterior</h2><p>Se han conservado en este dispositivo; no se suben automáticamente a ninguna cuenta.</p><button className="secondary full" onClick={async()=>{try{await storage.flush();download(backupJson(await loadBackup()),'plan-la-copia-anterior.json')}catch{notify('No se pudo exportar la copia anterior.')}}}>Descargar copia anterior</button></section>}
     <section className="card"><details><summary>Compatibilidad con Hevy</summary><p>La guía usa únicamente nombres, IDs e imágenes del catálogo estándar de ejercicios. No contiene historial de ninguna cuenta ni sincroniza entrenamientos.</p><button className="secondary full" onClick={()=>download(JSON.stringify(hevyExport(),null,2),'plan-la-hevy-manual.json')}>Exportar rutina para uso manual</button></details><p className="small-note">PLAN Lolo & alexia · guía orientativa de entrenamiento y alimentación.</p></section><LoveNote/>
   </>
@@ -221,17 +223,19 @@ function focusWorkoutSummary(date:string) {
   })
 }
 
-export function TrainingScreen({date,setDate,notify,reader,bookmark,setReader,finish,pause,resume:resumeClock,updateSet,discard,initialPreview,onDirtyChange,onExerciseHistory}:{
+export function TrainingScreen({date,setDate,notify,reader,bookmark,setReader,finish,pause,resume:resumeClock,updateSet,discard,rememberPlan,rememberSubmission,initialPreview,onDirtyChange,onExerciseHistory}:{
   date:string;setDate:(date:string)=>void;notify:Notify;reader:GuidePosition|null;bookmark:GuidePosition|null
-  setReader:(position:GuidePosition|null,expectedStartedAt?:number|null)=>void;finish:(date:string,startedAt?:number|null)=>void
+  setReader:(position:GuidePosition|null,expectedStartedAt?:number|null)=>void;finish:(date:string,startedAt?:number|null,receipt?:unknown)=>void
   pause?:(date:string)=>void;resume?:(date:string)=>void;discard?:(date:string,startedAt?:number|null)=>void
   updateSet?:(date:string,startedAt:number,exerciseId:string,entry:SetEntry)=>boolean
+  rememberPlan?:(date:string,startedAt:number|null,plan:TrainingPlan)=>boolean
+  rememberSubmission?:(date:string,startedAt:number|null,receipt:Attendance,expectedSets?:SetLog)=>boolean
   initialPreview?:GuidePosition|null;onDirtyChange:(dirty:boolean)=>void;onExerciseHistory?:(exercise:Exercise)=>void
 }){
   const account=useAccount(),[editing,setEditing]=useState(false),[removing,setRemoving]=useState(false),[deletedPlan,setDeletedPlan]=useState<TrainingPlan|null>(null)
   useEffect(()=>setDeletedPlan(null),[date,account.session?.user.id])
   const [recentRegistration,setRecentRegistration]=useState<string|null>(null)
-  const [liveEdit,setLiveEdit]=useState<{owner:string;date:string;startedAt:number|null;initial:TrainingPlan;exerciseId?:string}|null>(null)
+  const [liveEdit,setLiveEdit]=useState<{owner:string;date:string;startedAt:number|null;initial:TrainingPlan;exerciseId?:string;replace?:boolean}|null>(null)
   const previouslyActiveDate=useRef<string>()
   const [preview,setPreview]=useState<GuidePosition|null>(null)
   const previewRow=useRef<number|null>(null)
@@ -245,7 +249,20 @@ export function TrainingScreen({date,setDate,notify,reader,bookmark,setReader,fi
     choiceDirty.current=dirty
     onDirtyChange(dirty)
   },[onDirtyChange])
-  const saved=account.values[`training:${date}`],hasPlan=trainingEntryValid(`training:${date}`,saved)
+  const key='training:'+date
+  const mine=!!account.session&&bookmark?.date===date
+  const confirmedPlan=account.confirmedValues?.[key]
+  const offlinePlan=mine&&!account.complete&&!trainingEntryValid(key,account.values[key])?bookmark.plan:undefined
+  const saved=account.values[key]??offlinePlan,hasPlan=trainingEntryValid(key,saved)
+  const receipt=account.confirmedValues?.['attendance:'+date]
+  const ownReceipt=mine&&canCloseConfirmed(bookmark,receipt)
+  const conflicting=mine&&attendanceEntryValid('attendance:'+date,receipt)&&!ownReceipt
+  useEffect(()=>{
+    if(mine&&trainingEntryValid(key,confirmedPlan)&&!bookmark.submission&&!conflicting&&!ownReceipt)rememberPlan?.(date,bookmark.clock?.startedAt??null,confirmedPlan)
+  },[mine,date,key,bookmark?.clock?.startedAt,bookmark?.submission,confirmedPlan,conflicting,ownReceipt,rememberPlan])
+  useEffect(()=>{
+    if(conflicting&&bookmark?.clock?.runningSince!=null)pause?.(date)
+  },[conflicting,bookmark?.clock?.runningSince,pause,date])
   const selected=useMemo(()=>workoutForDate(date,hasPlan?saved:undefined),[date,hasPlan,saved])
   const recorded = attendanceEntryValid('attendance:'+date,account.values['attendance:'+date])
   const confirmed = attendanceEntryValid('attendance:'+date,account.confirmedValues?.['attendance:'+date])
@@ -256,15 +273,15 @@ export function TrainingScreen({date,setDate,notify,reader,bookmark,setReader,fi
     if(initialPreview?.date===date && consult)setPreview(initialPreview)
   },[initialPreview,date,consult])
   useEffect(()=>{
-    if(confirmed && bookmark?.date===date){
-      finish(date,bookmark.clock?.startedAt??null)
+    if(ownReceipt && bookmark?.date===date){
+      finish(date,bookmark.clock?.startedAt??null,receipt)
       if(previouslyActiveDate.current===date){
         setRecentRegistration(date)
         focusWorkoutSummary(date)
       }
     }
     previouslyActiveDate.current=active?date:undefined
-  },[confirmed,date,bookmark,finish,active])
+  },[ownReceipt,date,bookmark,finish,active,receipt])
   const openGuide=(index=0)=>consult?setPreview({date,index}):setReader({date,index,exerciseId:selected.exercises[index]?.id})
   const liveEditorOpen=!!liveEdit && liveEdit.date===date && liveEdit.owner===account.session?.user.id &&
     liveEdit.startedAt===(startedAt??null) && active && !recorded && saved.type==='strength'
@@ -284,20 +301,25 @@ export function TrainingScreen({date,setDate,notify,reader,bookmark,setReader,fi
       target?.scrollIntoView({block:'center'})
     })
   }
-  if(account.session&&account.loading)return <><TrainingCalendar date={date} onChange={setDate}/><section className="card" role="status"><p>Recuperando tu entrenamiento…</p></section></>
+  if(conflicting&&bookmark&&attendanceEntryValid('attendance:'+date,receipt))return <SessionRecovery key={date+':'+(bookmark.clock?.startedAt??'legacy')} bookmark={bookmark} receipt={receipt}
+    discard={()=>(discard??finish)(date,bookmark.clock?.startedAt??null)}/>
+  if(mine&&bookmark.submission&&!ownReceipt)return <PendingSessionSummary key={account.session!.user.id+date+bookmark.submission.completedAt} receipt={bookmark.submission} onContinue={()=>{
+    setReader({date,index:bookmark.index,exerciseId:bookmark.exerciseId},bookmark.clock?.startedAt??null);resumeClock?.(date);setSummaryReview(null)
+  }}/>
+  if(account.session&&account.loading&&!offlinePlan)return <><TrainingCalendar key="calendar" date={date} onChange={setDate}/><section className="card" role="status"><p>Recuperando tu entrenamiento…</p></section></>
   if(liveEdit && liveEditorOpen)return <AccountGate><TrainingPlanner
     key={liveEdit.owner+date+liveEdit.startedAt} date={date} initial={liveEdit.initial}
     onDirtyChange={onDirtyChange} onCancel={()=>{
       setLiveEdit(null)
       requestAnimationFrame(()=>document.querySelector<HTMLButtonElement>('.live-edit-exercises')?.focus({preventScroll:true}))
     }}
-    liveSession={{exerciseId:liveEdit.exerciseId,setLog:bookmark?.setLog,paused:bookmark?.clock?.runningSince===null,onSaved:(plan,exerciseId)=>{
+    liveSession={{exerciseId:liveEdit.exerciseId,replace:liveEdit.replace,setLog:bookmark?.setLog,paused:bookmark?.clock?.runningSince===null,onSaved:(plan,exerciseId)=>{
       const index=currentExerciseIndex({index:bookmark?.index??0,exerciseId},plan.exercises)
       setReader({date,index,exerciseId:plan.exercises[index]?.exerciseId},liveEdit.startedAt)
       setLiveEdit(null)
       notify('Ejercicios actualizados para esta sesión.')
     }}}/></AccountGate>
-  if(editing&&hasPlan)return <>{!account.session&&<button className="text-button" onClick={()=>setEditing(false)}>Volver al resumen</button>}<AccountGate><TrainingPlanner key={`${account.session?.user.id}:${date}`} date={date} initial={saved} onDirtyChange={onDirtyChange} onCancel={()=>setEditing(false)} onSaved={start=>{setEditing(false);if(start)openGuide();notify('Entrenamiento guardado en tu cuenta.')}}/></AccountGate></>
+  if(editing&&hasPlan)return <>{!account.session&&<button className="text-button" onClick={()=>setEditing(false)}>Volver al resumen</button>}<AccountGate><TrainingPlanner key={`${account.session?.user.id}:${date}`} date={date} initial={saved} allowOpen={!bookmark||bookmark.date===date||date!==isoDate()} onDirtyChange={onDirtyChange} onCancel={()=>setEditing(false)} onSaved={start=>{setEditing(false);if(start)openGuide();notify('Entrenamiento guardado en tu cuenta.')}}/></AccountGate></>
   const resume = bookmark?.date===date && hasPlan?currentExerciseIndex(bookmark,saved.exercises):0
   function confirmedRegistration() {
     setRecentRegistration(date)
@@ -315,7 +337,14 @@ export function TrainingScreen({date,setDate,notify,reader,bookmark,setReader,fi
   </div>
   const viewingPreview=preview?.date===date
   const guide=viewingPreview?preview:!consult?reader:null
+  const pendingPlan=active && !offlinePlan && (account.saving || !!account.error) && !samePlan(confirmedPlan,saved)
+  const planNotice=offlinePlan?<p className="small-note" role="status">Rutina disponible en este dispositivo. Puedes anotar tus series y guardar el entrenamiento al volver a conectarte.</p>
+    :pendingPlan?<div className="warning" role="status">{account.saving?'Guardando los cambios del plan…':'Cambios del plan pendientes de confirmar.'}
+      {!account.saving&&<button className="text-button" type="button" onClick={()=>account.flush().catch(()=>notify('Tu plan sigue pendiente de guardar.'))}>Reintentar guardado del plan</button>}
+    </div>:null
   const sessionActions={
+    submission:mine?bookmark.submission:undefined,
+    prepareSubmission:mine&&rememberSubmission?(next:Attendance)=>rememberSubmission(date,bookmark.clock?.startedAt??null,next,bookmark.setLog):undefined,
     clock:bookmark?.clock, pause:()=>pause?.(date), resume:()=>resumeClock?.(date),
     setLog:active?bookmark.setLog:undefined,
     pendingSave:recorded&&!confirmed,
@@ -328,9 +357,10 @@ export function TrainingScreen({date,setDate,notify,reader,bookmark,setReader,fi
   }
   if(hasPlan && !editing && pickingDate!==date && guide?.date===date)return <SessionView key={date+':'+(viewingPreview?'consulta':bookmark?.clock?.startedAt??'anterior')} day={selected} date={date} index={currentExerciseIndex(guide,saved.exercises)}
     cardio={saved.cardio} notes={saved.notes} preview={viewingPreview} onStep={index=>viewingPreview?setPreview({date,index}):openGuide(index)}
-    onEditExercises={active && !recorded && !viewingPreview && saved.type==='strength' && account.session?()=>setLiveEdit({
-      owner:account.session!.user.id,date,startedAt:startedAt??null,initial:saved,exerciseId:saved.exercises[currentExerciseIndex(guide,saved.exercises)]?.exerciseId
+    onEditExercises={active && !offlinePlan && account.complete && !recorded && !viewingPreview && saved.type==='strength' && account.session?(replace=false)=>setLiveEdit({
+      owner:account.session!.user.id,date,startedAt:startedAt??null,initial:saved,replace,exerciseId:saved.exercises[currentExerciseIndex(guide,saved.exercises)]?.exerciseId
     }):undefined}
+    planNotice={planNotice}
     onExerciseHistory={onExerciseHistory}
     onSet={startedAt!==undefined&&updateSet?(id,entry)=>updateSet(date,startedAt,id,entry):undefined}
     {...sessionActions}
@@ -356,7 +386,7 @@ export function TrainingScreen({date,setDate,notify,reader,bookmark,setReader,fi
   if(!hasPlan || pickingDate===date)return <>
     {pickingDate!==date&&calendar}
     {attendanceControl}
-    <DayChoice key={'choice:'+date} date={date} initialKind={hasPlan&&pickingDate===date?initialKind.current:undefined} previousPlan={hasPlan?saved:undefined} returnToRecord={recorded} onCancel={()=>{
+    <DayChoice key={'choice:'+date} date={date} initialKind={hasPlan&&pickingDate===date?initialKind.current:undefined} previousPlan={hasPlan?saved:undefined} returnToRecord={recorded} pendingDate={bookmark?.date} onOpenPending={()=>{if(bookmark){if(choiceDirty.current&&!confirm('¿Descartar esta elección y volver a tu sesión pendiente?'))return;setPickingDate('');setDate(bookmark.date)}}} onCancel={()=>{
       setPickingDate('')
       requestAnimationFrame(()=>(choiceTrigger.current??document.getElementById('choose-activity-'+initialKind.current))?.focus())
     }} onDirtyChange={trackChoice} onBegin={()=>setPickingDate(date)}
@@ -365,10 +395,11 @@ export function TrainingScreen({date,setDate,notify,reader,bookmark,setReader,fi
     {deletedPlan&&management}
   </>
   return <>
+    {planNotice}
     {active&&<ActiveSessionControls day={selected} date={date} cardioActivity={saved.cardio.activity} notify={notify} onRegistered={confirmedRegistration} {...sessionActions}
       review={summaryReview} setReview={setSummaryReview} continueWorkout={()=>openGuide(resume)}/>}
     {calendar}
-    {!active&&<SavedDayChoice date={date} plan={saved} edit onChoose={kind=>{initialKind.current=kind;setPickingDate(date)}}
+    {!active&&<SavedDayChoice date={date} plan={saved} edit pendingDate={bookmark?.date} onOpenPending={()=>{if(bookmark)setDate(bookmark.date)}} onChoose={kind=>{initialKind.current=kind;setPickingDate(date)}}
       onStart={()=>openGuide()} onDetails={()=>setEditing(true)}/>}
     {!active&&attendanceControl}
     {selected.type==='strength' ? <section className="card routine-preview">
@@ -391,11 +422,12 @@ function NonStrengthGuide({day,cardio}:{day:WorkoutDay;cardio?:{activity:string;
   return day.type==='cardio'?<section className="card cardio-guide"><span className="illustrated-symbol">🚶‍♀️</span><h2>Muévete a un ritmo cómodo</h2><p>{cardio?`Tu selección: ${cardio.minutes} minutos de ${cardioLabel(cardio.activity).toLocaleLowerCase('es')}, ajustados a tus sensaciones.`:'Referencia de la sesión: 25–45 minutos de caminata, bicicleta o elíptica, adaptados a tu recuperación.'}</p><ul><li>Empieza suave y aumenta gradualmente.</li><li>Un ritmo moderado permite hablar sin quedarte sin aire.</li><li>Termina bajando el ritmo.</li></ul><div className="goal-callout"><strong>Objetivo de hoy</strong><p>Actividad cardiovascular y recuperación.{day.day===3?' El miércoles es exclusivamente de cardio':''}</p></div></section>:<section className="card cardio-guide"><span className="illustrated-symbol">🌿</span><h2>Recuperar también es avanzar</h2><p>Descansar, caminar si te apetece o hacer movilidad suave. Sin fuerza programada ni un objetivo rígido de pasos.</p></section>
 }
 
-function SessionView({day,date,index,cardio,notes,preview,clock,pause,resume,discard,pendingSave,setLog,onSet,onStep,onExit,onEditExercises,onExerciseHistory,notify,onRegistered}:{
+function SessionView({day,date,index,cardio,notes,preview,clock,pause,resume,discard,pendingSave,setLog,onSet,onStep,onExit,onEditExercises,onExerciseHistory,planNotice,submission,prepareSubmission,notify,onRegistered}:{
   day:WorkoutDay;date:string;index:number;cardio?:{activity:string;minutes:number};notes:string;preview:boolean
   clock?:SessionClock;pause:()=>void;resume:()=>void;discard:()=>void;pendingSave:boolean
+  planNotice:import('react').ReactNode;submission?:Attendance;prepareSubmission?:(receipt:Attendance)=>boolean
   setLog?:SetLog;onSet?:(exerciseId:string,entry:SetEntry)=>boolean
-  onStep:(index:number)=>void;onExit:()=>void;onEditExercises?:()=>void;onExerciseHistory?:(exercise:Exercise)=>void;notify:Notify;onRegistered:()=>void
+  onStep:(index:number)=>void;onExit:()=>void;onEditExercises?:(replace?:boolean)=>void;onExerciseHistory?:(exercise:Exercise)=>void;notify:Notify;onRegistered:()=>void
 }) {
   const count=day.exercises.length
   const step=Math.max(0,Math.min(index,count-1))
@@ -425,8 +457,9 @@ function SessionView({day,date,index,cardio,notes,preview,clock,pause,resume,dis
     focusExercise()
   },[date,step])
   return <section className="training-session" ref={page} tabIndex={-1} aria-label={day.title}>
+    {planNotice}
     {!preview&&<ActiveSessionControls day={day} date={date} cardioActivity={cardio?.activity} setLog={setLog} clock={clock} pause={pause} resume={resume}
-      minimize={onExit} discard={discard} notify={notify} onRegistered={onRegistered} pendingSave={pendingSave}
+      submission={submission} prepareSubmission={prepareSubmission} minimize={onExit} discard={discard} notify={notify} onRegistered={onRegistered} pendingSave={pendingSave}
       review={review} setReview={setReview}/>}
     <nav aria-label="Recorrer la guía" onKeyDown={event=>{
       if(indexOpen && event.key==='Escape'){
@@ -435,7 +468,7 @@ function SessionView({day,date,index,cardio,notes,preview,clock,pause,resume,dis
       }
     }}>
       <div className="training-session-nav">
-        {preview?<button className="text-button" onClick={onExit}><ArrowLeft size={16}/>Volver a la rutina</button>:onEditExercises?<button type="button" className="live-edit-exercises" onClick={onEditExercises}><ListOrdered size={17} aria-hidden="true"/>Editar ejercicios</button>:<span>{day.title}</span>}
+        {preview?<button className="text-button" onClick={onExit}><ArrowLeft size={16}/>Volver a la rutina</button>:onEditExercises?<button type="button" className="live-edit-exercises" onClick={()=>onEditExercises()}><ListOrdered size={17} aria-hidden="true"/>Editar ejercicios</button>:<span>{day.title}</span>}
         {count>1?<button className="session-index-toggle" ref={indexButton} aria-expanded={indexOpen} aria-controls="session-exercise-index"
           aria-label={`${indexOpen?'Ocultar':'Ver'} ejercicios. Ejercicio ${step+1} de ${count}`} onClick={event=>{
             event.currentTarget.focus({preventScroll:true})
@@ -457,10 +490,11 @@ function SessionView({day,date,index,cardio,notes,preview,clock,pause,resume,dis
       {count>1&&<div className="session-position-track" aria-hidden="true"><i style={{transform:`scaleX(${(step+1)/count})`}}/></div>}
       <ExerciseGuide exercise={exercise}>{!preview&&day.type==='strength'&&onSet&&
         <ExerciseSetLog key={'sets:'+exercise.id} exercise={exercise} previous={previous} sets={setLog?.[exercise.id]??[]} disabled={pendingSave}
-          onChange={entry=>onSet(exercise.id,entry)} onHistory={onExerciseHistory?()=>onExerciseHistory(exercise):undefined}/>}</ExerciseGuide>
+          onChange={entry=>onSet(exercise.id,entry)} onHistory={onExerciseHistory?()=>onExerciseHistory(exercise):undefined}/>}
+        {!preview&&exercise.rest[1]>0&&<RestTimer key={exercise.id} seconds={exercise.rest[1]} workout={workoutClockKey({date,clock})} compact/>}
+      </ExerciseGuide>
       <MachineSettings exerciseId={exercise.hevyId}/>
-      {!preview&&<TodayReplacement date={date} exercise={exercise} index={step}/>}
-      {!preview&&exercise.rest[1]>0&&<RestTimer key={exercise.id} seconds={exercise.rest[1]} compact/>}
+      {onEditExercises&&<button type="button" className="secondary full" onClick={()=>onEditExercises(true)}>Cambiar este ejercicio</button>}
       {step<count-1?
         <button className="primary full training-session-next" onClick={event=>move(1,event)}>
           <span><small>Siguiente ejercicio</small><strong>{day.exercises[step+1].name}</strong></span><ChevronRight size={19} aria-hidden="true"/>
@@ -538,7 +572,8 @@ export function NutritionScreen(){
           <span>{idea.title}</span><ChevronDown size={18} aria-hidden="true"/>
         </summary>
         <div className="food-recipe-body">
-          <p>{idea.description}</p><h3>Alternativas</h3><p>{idea.swap}</p><p className="food-tip">{idea.tip}</p>
+          <p>{idea.description}</p><p className="food-tip">{idea.tip}</p>
+          <details className="food-swaps"><summary>Alternativas</summary><p>{idea.swap}</p></details>
         </div>
       </details>)}
     </div>
@@ -548,11 +583,11 @@ export function NutritionScreen(){
         <label>Día del menú<select value={day} onChange={event=>setDay(+event.target.value)}>
           {menu.map(item=><option key={item.day} value={item.day}>{item.name}</option>)}
         </select></label>
-        {selected.meals.map(meal=><div className="menu-reference" key={meal.id}>
-          <h3>{meal.name}</h3>
+        {selected.meals.map(meal=><details className="menu-reference" key={day+'-'+meal.id}>
+          <summary>{meal.name}</summary>
           <ul>{meal.ingredients.map(i=><li key={i.foodId}><span>{foods[i.foodId].name}</span><span>{fmt(i.amount)} {foods[i.foodId].unit==='unit'?'ud.':'g'}</span></li>)}</ul>
-          {!!meal.alternatives?.length&&<p className="small-note">Alternativas: {meal.alternatives.join(' · ')}</p>}
-        </div>)}
+          {!!meal.alternatives?.length&&<details className="food-swaps"><summary>Alternativas</summary><p>{meal.alternatives.join(' · ')}</p></details>}
+        </details>)}
         <p className="small-note">Estimación del día: {fmt(total.kcal)} kcal · proteína {fmt(total.protein)} g · carbohidratos {fmt(total.carbs)} g · grasas {fmt(total.fat)} g.</p>
         <p className="source-note">Los valores genéricos proceden principalmente de <a href="https://fdc.nal.usda.gov/data-documentation/" target="_blank" rel="noreferrer">USDA FoodData Central</a>. Comprueba la etiqueta de cada producto. Las cantidades se indican en crudo, salvo que se especifique otra cosa. El menú es orientativo.</p>
       </details>

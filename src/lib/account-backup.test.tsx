@@ -18,7 +18,7 @@ vi.mock('@supabase/supabase-js',()=>({
     from:()=>{
       let after:string|null=null
       const query={
-        select:()=>query,eq:()=>query,order:()=>query,gt:(_column:string,key:string)=>{after=key;return query},
+        retry:()=>query, select:()=>query,eq:()=>query,order:()=>query,gt:(_column:string,key:string)=>{after=key;return query},
         limit:()=>fake.page(after)
       }
       return query

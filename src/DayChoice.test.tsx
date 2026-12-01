@@ -308,3 +308,17 @@ it('solo sugiere rutinas anteriores a la fecha elegida y a hoy, y el miércoles 
     expect(screen.queryByRole('button',{name:'Fuerza'})).toBeNull()
   }finally{vi.useRealTimers()}
 })
+
+it('una sesión de ayer permite preparar hoy y volver a la pendiente sin prometer abrir dos sesiones',async()=>{
+  const today='2026-11-12',pending='2026-11-11',open=vi.fn(),saved=vi.fn()
+  vi.setSystemTime(new Date(today+'T12:00:00'))
+  render(<DayChoice date={today} pendingDate={pending} onOpenPending={open} onBegin={()=>{}} onSaved={saved}/>)
+  fireEvent.click(screen.getByRole('button',{name:'Fuerza'}))
+  fireEvent.click(screen.getByRole('button',{name:/Glúteos y femorales/}))
+  expect(screen.queryByRole('button',{name:'Guardar y empezar'})).toBeNull()
+  fireEvent.click(screen.getByRole('button',{name:'Ver sesión pendiente'}))
+  expect(open).toHaveBeenCalledOnce()
+  fireEvent.click(screen.getByRole('button',{name:'Guardar mi elección'}))
+  await waitFor(()=>expect(saved).toHaveBeenCalledWith(false))
+  expect(Object.keys(account.values)).toEqual(['training:'+today])
+})

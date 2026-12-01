@@ -21,11 +21,22 @@ export function RememberedGifShelf({online}:{online:boolean}) {
   const owner=rememberedMediaOwner(online)
   return owner?<SavedRoutineGifs key={owner} userId={owner} mediaOnly/>:null
 }
+export function SavedGifRows({ids,available,mediaOnly=false}:{ids:readonly string[];available?:Set<string>|null;mediaOnly?:boolean}) {
+  const [selected,setSelected]=useState<Exercise|null>(null)
+  const opener=useRef<HTMLButtonElement|null>(null)
+  const rows=ids.flatMap(id=>exercises.has(id)?[exercises.get(id)!]:[])
+  return <>
+    <ol className="saved-gif-rows">{rows.map(ex=><li key={ex.hevyId}>
+      <button type="button" aria-label={'Ver GIF de '+ex.name} aria-haspopup="dialog" onClick={e=>{opener.current=e.currentTarget;setSelected(ex)}}>
+        <span>{ex.name}{available&&!available.has(ex.hevyId)&&<small>Falta descargar en este dispositivo</small>}</span><Play size={15} aria-hidden="true"/>
+      </button>
+    </li>)}</ol>
+    {selected&&<ExerciseDetails exercise={selected} startGif mediaOnly={mediaOnly} onClose={()=>{setSelected(null);requestAnimationFrame(()=>opener.current?.focus())}}/>}
+  </>
+}
 export function SavedRoutineGifs({userId,mediaOnly=false}:{userId:string;mediaOnly?:boolean}) {
   const [groups,setGroups]=useState(()=>localGifGroups(userId))
   const [open,setOpen]=useState(false),[available,setAvailable]=useState<Set<string>|null>(null)
-  const [selected,setSelected]=useState<Exercise|null>(null)
-  const opener=useRef<HTMLButtonElement|null>(null)
   useEffect(()=>{
     const refresh=()=>setGroups(localGifGroups(userId))
     window.addEventListener(gifGroupsChanged,refresh);window.addEventListener('storage',refresh)
@@ -48,10 +59,7 @@ export function SavedRoutineGifs({userId,mediaOnly=false}:{userId:string;mediaOn
       const rows=ids.flatMap(id=>exercises.has(id)?[exercises.get(id)!]:[])
       if(!rows.length)return null
       return <section key={ids.join(':')}><h3>{day?.title??rows.slice(0,2).map(ex=>ex.name).join(' + ')}</h3>
-        <ol>{rows.map(ex=><li key={ex.hevyId}><button type="button" aria-label={'Ver GIF de '+ex.name} aria-haspopup="dialog" onClick={e=>{opener.current=e.currentTarget;setSelected(ex)}}>
-          <span>{ex.name}{available&&!available.has(ex.hevyId)&&<small>Falta descargar en este dispositivo</small>}</span><Play size={15} aria-hidden="true"/>
-        </button></li>)}</ol></section>
+        <SavedGifRows ids={ids} available={available} mediaOnly={mediaOnly}/></section>
     })}
-    {selected&&<ExerciseDetails exercise={selected} startGif mediaOnly={mediaOnly} onClose={()=>{setSelected(null);requestAnimationFrame(()=>opener.current?.focus())}}/>}
   </details>
 }
