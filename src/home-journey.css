@@ -69,6 +69,4 @@
 .settings-section > .account-panel { margin:0; border:0; box-shadow:none; background:none; padding:0 14px 14px; }
 .settings-police-shortcut { border:0; border-radius:0 0 14px 14px; background:none; }
 .settings-appearance .theme-options { margin-block:10px 6px; }
-.settings-appearance .toggle-row { margin:6px 0 0; border-bottom:0; border-top:1px solid var(--line); padding-block:5px 0; min-height:44px; }
-.settings-appearance .toggle-row input { flex:none; margin:0; }
 .card p.privacy-note { color:var(--text); }

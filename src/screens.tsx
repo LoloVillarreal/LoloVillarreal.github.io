@@ -35,6 +35,7 @@ import { DayChoice } from './DayChoice'
 import { planFromRoutine, trainingEntryValid, workoutForDate, type TrainingPlan } from './lib/training-plan'
 import { currentTheme } from './lib/appearance'
 import { ThemeOptions } from './Appearance'
+import { PreferenceSwitch } from './PreferenceSwitch'
 import { WorkoutScreenOption } from './WorkoutScreenAwake'
 import { RestTimer } from './RestTimer'
 import { WeekPlan } from './WeekPlan'
@@ -215,7 +216,8 @@ function SettingsScreen({settings,saveSettings,legacyAvailable,notify}:{settings
   return <>
     <section className="card settings-appearance"><h2>Apariencia</h2>
       <ThemeOptions theme={currentTheme(settings)} onChange={theme=>saveSettings(value=>({...value,theme,darkMode:theme==='dark'}))}/>
-      <label className="toggle-row">Ocultar peso y medidas<input type="checkbox" checked={settings.hideSensitive} onChange={e=>saveSettings(v=>({...v,hideSensitive:e.target.checked}))}/></label>
+      <PreferenceSwitch label="Ocultar peso y medidas" checked={settings.hideSensitive}
+        onChange={hideSensitive=>saveSettings(value=>({...value,hideSensitive}))}/>
       <WorkoutScreenOption/>
     </section>
     <section className="settings-group" aria-label="Cuenta y datos">

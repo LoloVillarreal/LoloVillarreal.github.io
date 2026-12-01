@@ -1,5 +1,5 @@
-import { createContext, useContext, useEffect, useId, useState, type ReactNode } from 'react'
-import './workout-screen-awake.css'
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { PreferenceSwitch } from './PreferenceSwitch'
 
 type ScreenState = 'idle' | 'active' | 'unavailable'
 const ScreenAwakeContext = createContext<{
@@ -96,16 +96,12 @@ export function WorkoutScreenAwake({ enabled, inWorkout, onChange, children }: {
 
 export function WorkoutScreenOption({ compact }: { compact?: boolean }) {
   const screen = useContext(ScreenAwakeContext)
-  const descriptionId = useId()
   if (!screen) return null
   const description = !screen.supported ? 'Este navegador no admite esta opción.'
     : screen.state === 'active' ? 'Activa durante el entrenamiento.'
       : screen.state === 'unavailable' ? 'El dispositivo no permite activarla ahora.'
         : compact ? 'Mientras entrenas en esta pantalla.' : 'Durante el entrenamiento · En este dispositivo.'
 
-  return <label className="workout-screen-option">
-    <span><strong>Mantener pantalla encendida</strong><small id={descriptionId} role="status">{description}</small></span>
-    <input type="checkbox" aria-label="Mantener pantalla encendida" aria-describedby={descriptionId} checked={screen.enabled}
-      disabled={!screen.supported && !screen.enabled} onChange={event => screen.onChange(event.currentTarget.checked)}/>
-  </label>
+  return <PreferenceSwitch label="Mantener pantalla encendida" description={description} checked={screen.enabled}
+    disabled={!screen.supported && !screen.enabled} onChange={screen.onChange}/>
 }
