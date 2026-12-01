@@ -169,3 +169,30 @@ it('avanza de peso a repeticiones y a la siguiente serie con el teclado', () => 
   fireEvent.keyDown(fields[3],{key:'Enter'})
   expect(document.activeElement).toBe(document.body)
 })
+
+it('solo marca la serie con el botón explícito, después de copiar o anotar datos válidos', () => {
+  const onComplete=vi.fn<(number:number, checked:boolean)=>boolean>(()=>true)
+  const movement={...exercise,sets:1}
+  const previous={date:day.date,sets:[{number:1,kg:0,amount:8}]}
+  function Form() {
+    const [sets,setSets]=useState<SetEntry[]>([])
+    const [completed,setCompleted]=useState<number[]>([])
+    return <ExerciseSetLog exercise={movement} sets={sets} previous={previous} completed={completed} onChange={entry=>setSets([entry])}
+      onComplete={(number,checked)=>{setCompleted(checked?[number]:[]);return onComplete(number,checked)}}/>
+  }
+  render(<Form/>)
+  const check=screen.getByRole('button',{name:'Serie 1 hecha'}) as HTMLButtonElement
+  expect(check.disabled).toBe(true)
+  fireEvent.click(screen.getByRole('button',{name:'Copiar serie 1, 0 kg, 8 reps'}))
+  expect(check.disabled).toBe(false)
+  expect(onComplete).not.toHaveBeenCalled()
+  fireEvent.change(screen.getByLabelText('Peso en kg, serie 1'),{target:{value:'incorrecto'}})
+  fireEvent.click(check)
+  expect(onComplete).not.toHaveBeenCalled()
+  fireEvent.change(screen.getByLabelText('Peso en kg, serie 1'),{target:{value:'15,5'}})
+  fireEvent.click(check)
+  expect(onComplete).toHaveBeenLastCalledWith(1,true)
+  expect(check.getAttribute('aria-pressed')).toBe('true')
+  fireEvent.click(check)
+  expect(onComplete).toHaveBeenLastCalledWith(1,false)
+})

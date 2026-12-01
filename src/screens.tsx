@@ -28,11 +28,14 @@ import { PendingSessionSummary, SessionRecovery } from './SessionRecovery'
 import { canCloseConfirmed, workoutClockKey } from './lib/guide-position'
 import { samePlan } from './lib/today-replacement'
 import { TrainingPlanner } from './TrainingPlanner'
+import { RepeatRoutinePicker } from './RepeatRoutinePicker'
+import { routineFromAttendance, type RepeatSelection } from './lib/repeat-routine'
 import { LoveNote } from './LoveNote'
 import { DayChoice } from './DayChoice'
 import { planFromRoutine, trainingEntryValid, workoutForDate, type TrainingPlan } from './lib/training-plan'
 import { currentTheme } from './lib/appearance'
 import { ThemeOptions } from './Appearance'
+import { WorkoutScreenOption } from './WorkoutScreenAwake'
 import { RestTimer } from './RestTimer'
 import { WeekPlan } from './WeekPlan'
 import './daily-simple.css'
@@ -213,6 +216,7 @@ function SettingsScreen({settings,saveSettings,legacyAvailable,notify}:{settings
     <section className="card settings-appearance"><h2>Apariencia</h2>
       <ThemeOptions theme={currentTheme(settings)} onChange={theme=>saveSettings(value=>({...value,theme,darkMode:theme==='dark'}))}/>
       <label className="toggle-row">Ocultar peso y medidas<input type="checkbox" checked={settings.hideSensitive} onChange={e=>saveSettings(v=>({...v,hideSensitive:e.target.checked}))}/></label>
+      <WorkoutScreenOption/>
     </section>
     <section className="settings-group" aria-label="Cuenta y datos">
       <details className="settings-section"><summary><span>Cuenta</span><small>{accountStatus}</small><ChevronRight size={15} aria-hidden="true"/></summary>
@@ -247,11 +251,12 @@ function focusWorkoutSummary(date:string) {
   })
 }
 
-export function TrainingScreen({date,setDate,notify,reader,bookmark,setReader,finish,pause,resume:resumeClock,updateSet,discard,rememberPlan,rememberSubmission,initialPreview,onDirtyChange,onExerciseHistory}:{
+export function TrainingScreen({date,setDate,notify,reader,bookmark,setReader,finish,pause,resume:resumeClock,updateSet,completeSet,discard,rememberPlan,rememberSubmission,initialPreview,onDirtyChange,onExerciseHistory}:{
   date:string;setDate:(date:string)=>void;notify:Notify;reader:GuidePosition|null;bookmark:GuidePosition|null
   setReader:(position:GuidePosition|null,expectedStartedAt?:number|null)=>void;finish:(date:string,startedAt?:number|null,receipt?:unknown)=>void
   pause?:(date:string)=>void;resume?:(date:string)=>void;discard?:(date:string,startedAt?:number|null)=>void
   updateSet?:(date:string,startedAt:number,exerciseId:string,entry:SetEntry)=>boolean
+  completeSet?:(date:string,startedAt:number,exerciseId:string,number:number,complete:boolean,restSeconds:number)=>boolean
   rememberPlan?:(date:string,startedAt:number|null,plan:TrainingPlan)=>boolean
   rememberSubmission?:(date:string,startedAt:number|null,receipt:Attendance,expectedSets?:SetLog)=>boolean
   initialPreview?:GuidePosition|null;onDirtyChange:(dirty:boolean)=>void;onExerciseHistory?:(exercise:Exercise)=>void
@@ -259,6 +264,8 @@ export function TrainingScreen({date,setDate,notify,reader,bookmark,setReader,fi
   const account=useAccount(),[editing,setEditing]=useState(false),[removing,setRemoving]=useState(false),[deletedPlan,setDeletedPlan]=useState<TrainingPlan|null>(null)
   useEffect(()=>setDeletedPlan(null),[date,account.session?.user.id])
   const [recentRegistration,setRecentRegistration]=useState<string|null>(null)
+  const [repeatReview,setRepeatReview]=useState<{owner:string;sourceDate:string;plan:TrainingPlan;selection?:RepeatSelection}|null>(null)
+  useEffect(()=>setRepeatReview(null),[date,account.session?.user.id])
   const [liveEdit,setLiveEdit]=useState<{owner:string;date:string;startedAt:number|null;initial:TrainingPlan;exerciseId?:string;replace?:boolean}|null>(null)
   const previouslyActiveDate=useRef<string>()
   const [preview,setPreview]=useState<GuidePosition|null>(null)
@@ -278,6 +285,8 @@ export function TrainingScreen({date,setDate,notify,reader,bookmark,setReader,fi
   const offlinePlan=mine&&!account.complete&&!trainingEntryValid(key,account.values[key])?bookmark.plan:undefined
   const saved=account.values[key]??offlinePlan,hasPlan=trainingEntryValid(key,saved)
   const receipt=account.confirmedValues?.['attendance:'+date]
+  const repeatSource=useMemo(()=>account.complete&&attendanceEntryValid('attendance:'+date,receipt)
+    ?routineFromAttendance(receipt,confirmedPlan):undefined,[account.complete,date,receipt,confirmedPlan])
   const ownReceipt=mine&&canCloseConfirmed(bookmark,receipt)
   const conflicting=mine&&attendanceEntryValid('attendance:'+date,receipt)&&!ownReceipt
   useEffect(()=>{
@@ -311,7 +320,7 @@ export function TrainingScreen({date,setDate,notify,reader,bookmark,setReader,fi
   useEffect(()=>{
     if(liveEdit&&!liveEditorOpen)setLiveEdit(null)
   },[liveEdit,liveEditorOpen])
-  useEffect(()=>{document.getElementById('fitness-scroll')?.scrollTo(0,0)},[editing,liveEditorOpen,reader?.date,reader?.index,preview?.date,preview?.index])
+  useEffect(()=>{document.getElementById('fitness-scroll')?.scrollTo(0,0)},[editing,liveEditorOpen,repeatReview,reader?.date,reader?.index,preview?.date,preview?.index])
   function closeGuide(destination:'summary'|'registration') {
     const fromRow=preview?.date===date?previewRow.current:null
     previewRow.current=null
@@ -330,6 +339,24 @@ export function TrainingScreen({date,setDate,notify,reader,bookmark,setReader,fi
     setReader({date,index:bookmark.index,exerciseId:bookmark.exerciseId},bookmark.clock?.startedAt??null);resumeClock?.(date);setSummaryReview(null)
   }}/>
   if(account.session&&account.loading&&!offlinePlan)return <><TrainingCalendar key="calendar" date={date} onChange={setDate}/><section className="card" role="status"><p>Recuperando tu entrenamiento…</p></section></>
+  if(repeatReview?.sourceDate===date&&repeatReview.owner===account.session?.user.id){
+    const selection=repeatReview.selection
+    const cancel=()=>{
+      setRepeatReview(null)
+      requestAnimationFrame(()=>document.querySelector<HTMLButtonElement>('.repeat-routine-open')?.focus())
+    }
+    if(!selection)return <RepeatRoutinePicker source={{plan:repeatReview.plan,review:'same',omitted:0}} values={account.values} pendingDate={bookmark?.date}
+      onCancel={cancel} onReview={next=>setRepeatReview({...repeatReview,selection:next})}/>
+    return <TrainingPlanner
+      key={'repeat:'+selection.date} date={selection.date} initial={repeatReview.plan}
+      newRoutine={{previous:selection.previous,allowStart:false,fromRecent:true,fromRecord:{pendingDate:bookmark?.date,
+        onReconsider:plan=>setRepeatReview({...repeatReview,plan,selection:undefined})}}}
+      onDirtyChange={onDirtyChange} onCancel={cancel} onSaved={()=>{
+        setRepeatReview(null);setDate(selection.date)
+        notify('Rutina programada para el '+shortDate(selection.date)+'.')
+        requestAnimationFrame(()=>document.getElementById('fitness-scroll')?.scrollTo(0,0))
+      }}/>
+  }
   if(liveEdit && liveEditorOpen)return <AccountGate><TrainingPlanner
     key={liveEdit.owner+date+liveEdit.startedAt} date={date} initial={liveEdit.initial}
     onDirtyChange={onDirtyChange} onCancel={()=>{
@@ -356,7 +383,9 @@ export function TrainingScreen({date,setDate,notify,reader,bookmark,setReader,fi
     }}/>
   const management=<section className="card plan-management"><p className="small-note">La planificación y los días entrenados se guardan por separado.</p>{hasPlan&&<button className="text-button" disabled={removing||account.saving||!navigator.onLine} onClick={async()=>{if(!confirm('¿Borrar la planificación de este día? Su marca de entrenado y tus medidas se conservarán.'))return;setRemoving(true);const previous=saved;try{await account.remove(`training:${date}`);setDeletedPlan(previous);notify('Planificación eliminada. Puedes deshacerlo.')}catch{notify('No se pudo borrar. Comprueba la conexión y reintenta.')}finally{setRemoving(false)}}}>Borrar planificación del día</button>}{deletedPlan&&<div className="undo-strip"><span>Planificación eliminada</span><button className="secondary" disabled={removing||account.saving||hasPlan||!navigator.onLine} onClick={async()=>{setRemoving(true);try{account.set(`training:${date}`,deletedPlan);await account.flush();setDeletedPlan(null);notify('Planificación recuperada.')}catch{notify('No se pudo recuperar. Reintenta con conexión.')}finally{setRemoving(false)}}}>Deshacer</button></div>}</section>
   const attendanceControl=<div key={'record:'+date} className="simple-day-register">
-    <AttendanceControl key={date} date={date} day={selected} cardioActivity={hasPlan?saved.cardio.activity:undefined} notify={notify} existingOnly={!hasPlan || pickingDate===date} secondaryPrompt onRegistered={confirmedRegistration} recent={recentRegistration===date}/>
+    <AttendanceControl key={date} date={date} day={selected} cardioActivity={hasPlan?saved.cardio.activity:undefined} notify={notify} existingOnly={!hasPlan || pickingDate===date} secondaryPrompt onRegistered={confirmedRegistration} recent={recentRegistration===date}
+      repeat={repeatSource&&account.session&&pickingDate!==date?<RepeatRoutinePicker source={repeatSource} values={account.values} pendingDate={bookmark?.date}
+        onReview={selection=>setRepeatReview({selection,owner:account.session!.user.id,sourceDate:date,plan:repeatSource.plan})}/>:undefined}/>
   </div>
   const viewingPreview=preview?.date===date
   const guide=viewingPreview?preview:!consult?reader:null
@@ -385,7 +414,9 @@ export function TrainingScreen({date,setDate,notify,reader,bookmark,setReader,fi
     }):undefined}
     planNotice={planNotice}
     onExerciseHistory={onExerciseHistory}
+    completedSets={active?bookmark.completedSets:undefined}
     onSet={startedAt!==undefined&&updateSet?(id,entry)=>updateSet(date,startedAt,id,entry):undefined}
+    onCompleteSet={startedAt!==undefined&&completeSet?(id,number,complete,restSeconds)=>completeSet(date,startedAt,id,number,complete,restSeconds):undefined}
     {...sessionActions}
     onExit={()=>closeGuide('summary')} notify={notify} onRegistered={confirmedRegistration}/>
   if(bookmark?.date===date&&!recorded&&(!hasPlan||saved.type==='recovery'))return <>
@@ -445,11 +476,12 @@ function NonStrengthGuide({day,cardio}:{day:WorkoutDay;cardio?:{activity:string;
   return day.type==='cardio'?<section className="card cardio-guide"><span className="illustrated-symbol">🚶‍♀️</span><h2>Muévete a un ritmo cómodo</h2><p>{cardio?`Tu selección: ${cardio.minutes} minutos de ${cardioLabel(cardio.activity).toLocaleLowerCase('es')}, ajustados a tus sensaciones.`:'Referencia de la sesión: 25–45 minutos de caminata, bicicleta o elíptica, adaptados a tu recuperación.'}</p><ul><li>Empieza suave y aumenta gradualmente.</li><li>Un ritmo moderado permite hablar sin quedarte sin aire.</li><li>Termina bajando el ritmo.</li></ul><div className="goal-callout"><strong>Objetivo de hoy</strong><p>Actividad cardiovascular y recuperación.{day.day===3?' El miércoles es exclusivamente de cardio':''}</p></div></section>:<section className="card cardio-guide"><span className="illustrated-symbol">🌿</span><h2>Recuperar también es avanzar</h2><p>Descansar, caminar si te apetece o hacer movilidad suave. Sin fuerza programada ni un objetivo rígido de pasos.</p></section>
 }
 
-function SessionView({day,date,index,cardio,notes,preview,clock,pause,resume,discard,pendingSave,setLog,onSet,onStep,onExit,onEditExercises,onExerciseHistory,planNotice,submission,prepareSubmission,notify,onRegistered}:{
+function SessionView({day,date,index,cardio,notes,preview,clock,pause,resume,discard,pendingSave,setLog,completedSets,onSet,onCompleteSet,onStep,onExit,onEditExercises,onExerciseHistory,planNotice,submission,prepareSubmission,notify,onRegistered}:{
   day:WorkoutDay;date:string;index:number;cardio?:{activity:string;minutes:number};notes:string;preview:boolean
   clock?:SessionClock;pause:()=>void;resume:()=>void;discard:()=>void;pendingSave:boolean
   planNotice:ReactNode;submission?:Attendance;prepareSubmission?:(receipt:Attendance)=>boolean
   setLog?:SetLog;onSet?:(exerciseId:string,entry:SetEntry)=>boolean
+  completedSets?:GuidePosition['completedSets'];onCompleteSet?:(exerciseId:string,number:number,complete:boolean,restSeconds:number)=>boolean
   onStep:(index:number)=>void;onExit:()=>void;onEditExercises?:(replace?:boolean)=>void;onExerciseHistory?:(exercise:Exercise)=>void;notify:Notify;onRegistered:()=>void
 }) {
   const count=day.exercises.length
@@ -527,6 +559,8 @@ function SessionView({day,date,index,cardio,notes,preview,clock,pause,resume,dis
       </div>
       {!preview&&day.type==='strength'&&onSet&&
         <ExerciseSetLog key={'sets:'+exercise.id} exercise={exercise} previous={previous} sets={setLog?.[exercise.id]??[]} disabled={pendingSave}
+          completed={completedSets?.[exercise.id]}
+          onComplete={onCompleteSet?(number,complete)=>onCompleteSet(exercise.id,number,complete,exercise.rest[1]):undefined}
           onChange={entry=>onSet(exercise.id,entry)} onHistory={onExerciseHistory?()=>onExerciseHistory(exercise):undefined}/>}
       {!next&&!preview&&<button type="button" className="primary full session-finish" aria-haspopup="dialog" onClick={e=>{e.currentTarget.focus({preventScroll:true});setReview('finish')}}>Finalizar entrenamiento</button>}
       {onEditExercises&&<button type="button" className="text-button session-change-exercise" onClick={()=>onEditExercises(true)}>Cambiar este ejercicio</button>}

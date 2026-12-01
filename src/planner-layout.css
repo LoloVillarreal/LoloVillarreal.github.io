@@ -103,12 +103,11 @@
 .recent-routines li strong { overflow-wrap: anywhere; }
 .recent-routines li small { font-size: .75rem; color: var(--muted); line-height: 1.5; }
 
-.library-alternatives { display:flex; align-items:center; flex-wrap:wrap; gap:.45rem; }
-.library-alternatives h3 { width:100%; margin:.35rem 0 0; font-size:.9rem; }
-.library-alternatives .secondary { min-height:44px; font-size:.85rem; }
-.library-alternatives details { width:100%; }
+.library-alternatives details { border-top:1px solid var(--line); font-size:.85rem; }
+.library-alternatives summary { min-height:44px; align-content:center; }
 .library-dialog > header { align-items:center; gap:8px; padding-block:8px; }
 .library-dialog h2:focus { outline:none; }
+.library-dialog[data-replacement] h2 { margin:0; font-size:clamp(1.1rem,5.8vw,1.38rem); }
 .library-dialog > footer { gap:3px; padding-block:8px max(8px,env(safe-area-inset-bottom)); }
 .library-dialog .library-search { display:grid; gap:4px; }
 .library-dialog .library-search input,
@@ -118,6 +117,16 @@
 }
 .library-dialog .library-filters { grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; margin-block:4px 8px; }
 .library-dialog .library-filters label { min-width:0; display:grid; gap:4px; }
+.library-dialog .library-filters .library-search { grid-column:1/-1; }
+.library-dialog[data-replacement] .library-search { grid-column:auto; }
+.library-dialog[data-replacement] .library-muscle-filter { grid-column:1/-1; }
+.library-replacement-heading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0 6px; }
+.library-replacement-heading h3 { margin:0; font-size:.9rem; }
+.library-replacement-heading .text-button { min-height:44px; text-align:start; font-size:.82rem; padding:4px 0; }
+.exercise-library .library-replacement-note { margin:0 0 .4rem; font-size:.78rem; }
+.library-dialog[data-replacement] .library-results { margin-block:.35rem .7rem; }
+.library-dialog[data-replacement] .library-exercise { padding:6px; gap:7px; }
+.library-dialog[data-replacement] .library-exercise > span small { margin:0; font-size:.72rem; }
 .library-dialog .library-select { position:relative; min-width:0; }
 .library-dialog .library-select select { appearance:none; padding-inline-end:29px; text-overflow:ellipsis; }
 .library-dialog .library-select svg { position:absolute; inset-inline-end:8px; top:50%; translate:0 -50%; pointer-events:none; }

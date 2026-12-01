@@ -12,6 +12,7 @@ import { defaultNavigation, readNavigation, sameDestination, saveNavigation, typ
 import { backupJson, download } from './lib/files'
 import { currentTheme } from './lib/appearance'
 import { ThemeControl } from './Appearance'
+import { WorkoutScreenAwake } from './WorkoutScreenAwake'
 import { toolTitle } from './lib/tool-titles'
 import { HomeScreen, TrainingScreen, MoreScreen } from './screens'
 import { initialBarSetup } from './lib/gym-tools'
@@ -107,7 +108,7 @@ function Workspace(){
   const [exerciseHistory,setExerciseHistory]=useState<Exercise>()
   const [arrival,setArrival]=useState<'left'|'right'>()
   const [progressIntent,setProgressIntent]=useState<'strength'>()
-  const {reader,bookmark,setReader:changeReader,finish,pause,resume,updateSet,rememberPlan,rememberSubmission}=useGuidePosition(account.session?.user.id)
+  const {reader,bookmark,setReader:changeReader,finish,pause,resume,updateSet,completeSet,rememberPlan,rememberSubmission}=useGuidePosition(account.session?.user.id)
   const [initialPreview,setInitialPreview]=useState<GuidePosition|null>(null)
   const activeDate=bookmark?.date
   const localSessionSaved=Boolean(activeDate&&canCloseConfirmed(bookmark,account.confirmedValues['attendance:'+activeDate]))
@@ -262,9 +263,13 @@ function Workspace(){
   const tool=section==='nutrition'?(legacyCalc?'calc':navigation.tool??''):''
   const closeTool=()=>changeNavigation({...navigationRef.current,section:'nutrition',tool:'',tab:'settings'})
   const activeWorkout=pendingWorkout(bookmark,account.values,isoDate(),account.confirmedValues,account.complete)
+  const workoutScreenOpen=section==='training' && reader?.date===navigation.trainingDate &&
+    !!activeWorkout && !activeWorkout.conflict && !activeWorkout.awaiting && activeWorkout.clock?.runningSince!=null
   const floatingWorkout=section==='home'||section==='training'&&activeWorkout?.date===navigation.trainingDate?null:activeWorkout
   const cacheMessage=cacheReady?'Guía disponible sin conexión':cacheError||!('serviceWorker' in navigator)?'Guía disponible con conexión':'Preparando la guía para usarla sin conexión…'
-  return <ExerciseWeightProvider value={exerciseCalculator}><div className="fitness-viewport" data-economize={!online||limitedData||undefined} style={keyboardHeight ? {height:keyboardHeight} : undefined}>
+  return <WorkoutScreenAwake enabled={settings.keepWorkoutScreenOn===true} inWorkout={workoutScreenOpen}
+    onChange={enabled=>saveSettings(value=>({...value,keepWorkoutScreenOn:enabled}))}>
+    <ExerciseWeightProvider value={exerciseCalculator}><div className="fitness-viewport" data-economize={!online||limitedData||undefined} style={keyboardHeight ? {height:keyboardHeight} : undefined}>
     <div id="fitness-scroll"><div className="app-shell">
     {serviceNotice}
     {section==='more'&&loadError&&<div className="save-state" role="status">
@@ -284,7 +289,7 @@ function Workspace(){
       {section==='home'&&<HomeScreen key={homeVisit} onDirtyChange={setTrainingDirty} go={go} reader={bookmark} startTraining={startTraining}
         onOpenPlates={()=>go('nutrition',undefined,undefined,'plates')}
         onStrength={()=>{if(go('progress'))setProgressIntent('strength')}}/>}
-      {section==='training'&&<TrainingScreen date={navigation.trainingDate} setDate={date=>{setInitialPreview(null);changeNavigation({...navigationRef.current,trainingDate:date},true)}} notify={notify} reader={reader} bookmark={bookmark} setReader={setReader} initialPreview={initialPreview} pause={pause} resume={resume} updateSet={updateSet} rememberPlan={rememberPlan} rememberSubmission={rememberSubmission} onExerciseHistory={exercise=>{if(go('progress'))setExerciseHistory(exercise)}} discard={finish} finish={finish} onDirtyChange={setTrainingDirty}/>}
+      {section==='training'&&<TrainingScreen date={navigation.trainingDate} setDate={date=>{setInitialPreview(null);changeNavigation({...navigationRef.current,trainingDate:date},true)}} notify={notify} reader={reader} bookmark={bookmark} setReader={setReader} initialPreview={initialPreview} pause={pause} resume={resume} updateSet={updateSet} completeSet={completeSet} rememberPlan={rememberPlan} rememberSubmission={rememberSubmission} onExerciseHistory={exercise=>{if(go('progress'))setExerciseHistory(exercise)}} discard={finish} finish={finish} onDirtyChange={setTrainingDirty}/>}
       {section==='nutrition'&&<Suspense fallback={<p role="status">Abriendo las herramientas…</p>}><ToolsScreen notify={notify} tool={tool} embeddedHeader={!!tool} hideSensitive={settings.hideSensitive} libraryQuery={libraryQuery} onLibraryQuery={setLibraryQuery} workout={bookmark&&activeWorkout&&!activeWorkout.conflict&&!activeWorkout.awaiting?workoutClockKey(bookmark):undefined}
         barCalculator={<BarbellCalculator setup={barSetup} setSetup={setBarSetup} gym={gym}/>}
         setTool={tool=>changeNavigation({...navigationRef.current,section:'nutrition',tool,tab:'settings'})}/></Suspense>}
@@ -314,7 +319,7 @@ function Workspace(){
       )}
       <span className="dock-current" aria-hidden="true">{dockSections.find(([id])=>id===section)?.[1]}</span>
     </nav>
-  </div></ExerciseWeightProvider>
+  </div></ExerciseWeightProvider></WorkoutScreenAwake>
 }
 
 function Koala(){return <img className="koala-logo" src="./plan-la-koala.png" alt="Koala L&A" width="64" height="64"/>}

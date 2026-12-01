@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { ChevronDown, Ellipsis, Flag, Pause, Play, Timer } from 'lucide-react'
 import { AttendanceControl } from './TrainingCalendar'
+import { WorkoutScreenOption } from './WorkoutScreenAwake'
 import { elapsedSeconds, formatSessionDuration, useElapsedSeconds, type SessionClock } from './lib/guide-position'
 import type { WorkoutDay } from './types'
 import type { Attendance } from './lib/attendance'
@@ -96,7 +97,7 @@ export function ActiveSessionControls({day,date,cardioActivity,setLog,clock,revi
       </div>
       <div id={optionsId} hidden={!optionsOpen} className="live-extra" onKeyDown={event=>{
         if(event.key==='Escape'){setOptionsOpen(false);optionsButton.current?.focus()}
-      }}>{cancelButton}</div>
+      }}><WorkoutScreenOption compact/>{cancelButton}</div>
     </> : <>
       <header>{status}</header>
       <div className="live-session-time">

@@ -88,3 +88,25 @@
 .set-reference-empty { display: grid; min-height: 44px; place-items: center; color: var(--muted); }
 .set-reference .set-field-error:empty { display: none; }
 .set-history-link { display: inline-flex; gap: .35rem; align-items: center; min-height: 44px; padding: 2px 4px; font-size: .8rem; }
+.has-set-completion tr > :first-child { width: 1.65rem; }
+.has-set-completion.has-previous-sets tr > .set-reference { width: 28%; }
+.has-set-completion tr > .set-completion { width: 44px; padding-inline: 0; }
+.set-complete {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  min-height: 44px;
+  border: 1px solid var(--line);
+  border-radius: .65rem;
+  background: var(--surface);
+  color: var(--muted);
+}
+.set-complete[aria-pressed=true] { border-color: var(--olive); background: var(--olive); color: var(--on-accent, var(--surface)); }
+.set-complete:disabled { cursor: default; }
+.set-complete:focus-visible { outline: 2px solid var(--olive); outline-offset: 1px; }
+.set-load-compact { display:none; }
+@media (max-width:374px) {
+  .has-set-completion thead th { padding-inline: .125rem; }
+  .has-set-completion .set-load-full { display:none; }
+  .has-set-completion .set-load-compact { display:inline; }
+}

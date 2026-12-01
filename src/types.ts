@@ -97,6 +97,7 @@ export type AppSettings = {
   darkMode: boolean
   theme?: 'light' | 'dark' | 'glass'
   hideSensitive: boolean
+  keepWorkoutScreenOn?: boolean
   startDate: string
   calorieTarget: number
   proteinTarget: number

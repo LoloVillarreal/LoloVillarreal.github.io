@@ -2,12 +2,13 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, u
 import { attendanceEntryValid, type Attendance } from './attendance'
 import { samePreference } from './fitness-preferences'
 import { trainingEntryValid, type TrainingPlan } from './training-plan'
-import { finishWorkoutRest } from './rest-clock'
+import { finishWorkoutRest, maxRestSeconds, startRest } from './rest-clock'
 import { validDate } from './dates'
 import { readSetLog, replaceSet, type SetEntry, type SetLog } from './workout-sets'
 
 export type SessionClock = { startedAt: number; elapsedMs: number; runningSince: number | null }
-export type GuidePosition = { date: string; index: number; exerciseId?:string; clock?: SessionClock; setLog?: SetLog; plan?:TrainingPlan; submission?:Attendance }
+type CompletedSets = Record<string, number[]>
+export type GuidePosition = { date: string; index: number; exerciseId?:string; clock?: SessionClock; setLog?: SetLog; completedSets?: CompletedSets; plan?:TrainingPlan; submission?:Attendance }
 type Bookmark = GuidePosition & { open: boolean }
 const memory = new Map<string, string | null>()
 const bookmarkKey = (owner: string) => 'la-guide:' + owner
@@ -36,6 +37,19 @@ export function workoutClockKey(position:Pick<GuidePosition,'date'|'clock'>) {
   return position.date+':'+(position.clock?.startedAt??'legacy')
 }
 
+function readCompletedSets(value: unknown, log?: SetLog): CompletedSets | undefined {
+  if (!value || typeof value !== 'object' || !log) return
+  const saved = value as Record<string, unknown>
+  const completed: CompletedSets = {}
+  for (const [id, rows] of Object.entries(log)) {
+    const numbers = saved[id]
+    if (!Array.isArray(numbers)) continue
+    const present = rows.filter(row => row.amount !== undefined && numbers.includes(row.number)).map(row => row.number)
+    if (present.length) completed[id] = present
+  }
+  return Object.keys(completed).length ? completed : undefined
+}
+
 function bookmarkFrom(raw: string | null): Bookmark | null {
   if (!raw) return null
   try {
@@ -52,7 +66,8 @@ function bookmarkFrom(raw: string | null): Bookmark | null {
       (clock.runningSince === null || Number.isSafeInteger(clock.runningSince) && clock.runningSince >= 0)
     if (!validClock) return location
     const setLog = readSetLog(saved.setLog)
-    return {...location, clock, ...(setLog && {setLog})}
+    const completedSets = readCompletedSets(saved.completedSets, setLog)
+    return {...location, clock, ...(setLog && {setLog}), ...(completedSets && {completedSets})}
   } catch { return null }
 }
 
@@ -189,9 +204,34 @@ export function useGuidePosition(owner?: string) {
         const setLog = replaceSet(current.setLog, exerciseId, entry)
         if (setLog === false) return current
         accepted = true
-        return setLog === current.setLog ? current : {...current, setLog,submission:undefined}
+        return setLog === current.setLog ? current : {...current, setLog,
+          completedSets: readCompletedSets(current.completedSets, setLog), submission:undefined}
       })
       return accepted
+    },
+    completeSet(date: string, startedAt: number, exerciseId: string, number: number, complete: boolean, restSeconds: number) {
+      let restingWorkout: string | undefined
+      const saved = change(current => {
+        if (current?.date !== date || current.clock?.startedAt !== startedAt || current.submission) return current
+        const row = current.setLog?.[exerciseId]?.find(set => set.number === number)
+        if (row?.amount === undefined) return current
+        const completedSets = {...current.completedSets}
+        const numbers = completedSets[exerciseId] ?? []
+        if (numbers.includes(number) === complete) return current
+        if (complete) {
+          completedSets[exerciseId] = [...numbers, number]
+          if (current.clock.runningSince !== null) restingWorkout = workoutClockKey(current)
+        } else {
+          const remaining = numbers.filter(value => value !== number)
+          if (remaining.length) completedSets[exerciseId] = remaining
+          else delete completedSets[exerciseId]
+        }
+        return {...current, completedSets}
+      })
+      if (saved && restingWorkout && Number.isInteger(restSeconds) && restSeconds > 0 && restSeconds <= maxRestSeconds) {
+        startRest(restSeconds, restingWorkout)
+      }
+      return saved
     },
     pause(date: string) {
       return change(current => {

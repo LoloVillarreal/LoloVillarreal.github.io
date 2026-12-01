@@ -107,3 +107,29 @@
 .summary-highlight span { display:grid; gap:.1rem; }
 .summary-highlight b { font-size:.8rem; }
 .summary-highlight small { font-size:.75rem; color:var(--quiet,var(--muted)); }
+.workout-summary .repeat-routine-open { justify-self: start; }
+.repeat-routine-dialog {
+  width: min(390px, calc(100% - 24px));
+  max-height: calc(100vh - 24px);
+  max-height: calc(100dvh - 24px);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: clamp(14px, 5vw, 22px);
+  color: var(--text);
+  background: var(--surface);
+}
+.repeat-routine-dialog::backdrop { background: #10191480; }
+.repeat-routine-picker > header { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+.repeat-routine-picker > header h2 { margin: 0; color: var(--text); font-size: 1.15rem; }
+.repeat-routine-picker .repeat-routine-name {
+  display: grid; gap: 2px; margin-block: 10px 12px; padding: 10px 12px;
+  border-radius: 12px; background: var(--surface2); color: var(--text);
+}
+.repeat-routine-name span { font-size: .8rem; color: var(--muted); }
+.repeat-routine-picker form label span { display: flex; align-items: center; gap: .4rem; }
+.repeat-routine-picker form input { min-height: 44px; min-width: 0; }
+.repeat-routine-picker form p { margin-block: 8px 12px; }
+.repeat-routine-picker .repeat-routine-notice {
+  padding: 8px 10px; border-inline-start: 2px solid var(--olive);
+  border-radius: 5px; background: var(--surface2); color: var(--text); font-size: .84rem;
+}

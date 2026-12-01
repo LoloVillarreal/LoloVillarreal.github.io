@@ -1,0 +1,17 @@
+.workout-screen-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 48px;
+  gap: 12px;
+  margin: 0;
+  padding: 8px 0;
+  color: inherit;
+  font-size: .88rem;
+  cursor: pointer;
+}
+.workout-screen-option > span { display: grid; gap: 2px; min-width: 0; }
+.workout-screen-option small { font-size: .74rem; line-height: 1.35; font-weight: 500; }
+.workout-screen-option input { width: 22px; height: 22px; margin: 0; flex: none; accent-color: var(--olive); }
+.settings-appearance .workout-screen-option { border-top: 1px solid var(--line); margin-top: 4px; }
+.live-extra .workout-screen-option { color: inherit; margin: 0 0 3px; border-bottom: 1px solid currentColor; }

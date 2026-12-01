@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { CalendarDays, Check, ChevronLeft, ChevronRight, Undo2 } from 'lucide-react'
 import { useAccount } from './lib/account'
 import { attendanceEntryValid, createAttendance, type Attendance } from './lib/attendance'
@@ -88,9 +88,9 @@ export function TrainingCalendar({date,onChange,onSelect=onChange,initialMonth=f
   </section>
 }
 
-export function AttendanceControl({date,day,cardioActivity,setLog,notify,finishGuide=false,recent=false,existingOnly=false,secondaryPrompt=false,onRegistered,sessionReview}:{
+export function AttendanceControl({date,day,cardioActivity,setLog,notify,finishGuide=false,recent=false,existingOnly=false,secondaryPrompt=false,onRegistered,sessionReview,repeat}:{
   date:string; day:WorkoutDay; cardioActivity?:string; setLog?:SetLog; notify:(message:string)=>void
-  existingOnly?:boolean; finishGuide?:boolean; recent?:boolean; secondaryPrompt?:boolean; onRegistered?:()=>void
+  existingOnly?:boolean; finishGuide?:boolean; recent?:boolean; secondaryPrompt?:boolean; onRegistered?:()=>void; repeat?:ReactNode
   sessionReview?:{stopClock:()=>number|undefined;setBusy:(busy:boolean)=>void;submission?:Attendance;prepare?:(receipt:Attendance)=>boolean}
 }){
   const account=useAccount(),key=`attendance:${date}`,value=account.values[key],today=isoDate()
@@ -186,7 +186,7 @@ export function AttendanceControl({date,day,cardioActivity,setLog,notify,finishG
   </div>
   const compactRegistration=secondaryPrompt&&allowed&&!entry
   return <section tabIndex={-1} className={`card attendance-control${entry?' attendance-control--done':''}${compactRegistration?' attendance-control--secondary':''}`} aria-busy={busy}>
-    {entry?attendanceEntryValid(key,receipt)?<><WorkoutSummary entry={receipt} confirmedValues={account.complete ? account.confirmedValues : undefined}/><button className="text-button attendance-remove" disabled={disabled} onClick={remove}>{recent?'Deshacer registro':'Quitar día entrenado'}</button></>:<p role="status">{account.error||error?'Registro pendiente de confirmar.':'Guardando tu entrenamiento…'}</p>:existingOnly?null:<>
+    {entry?attendanceEntryValid(key,receipt)?<><WorkoutSummary entry={receipt} confirmedValues={account.complete ? account.confirmedValues : undefined} repeat={repeat}/><button className="text-button attendance-remove" disabled={disabled} onClick={remove}>{recent?'Deshacer registro':'Quitar día entrenado'}</button></>:<p role="status">{account.error||error?'Registro pendiente de confirmar.':'Guardando tu entrenamiento…'}</p>:existingOnly?null:<>
       {!compactRegistration&&<>
         <h3>{date>today?'Una sesión por venir':day.type==='recovery'?'Un día para recuperar':finishGuide?'Final de tu guía':'Registrar entrenamiento'}</h3>
         <p>{date>today?'Podrás registrarlo cuando llegue la fecha.':day.type==='recovery'?'El descanso no suma días entrenados.':day.type==='strength'&&!day.exercises.length?'Añade ejercicios a la rutina antes de registrar este día.':'Regístralo al terminar para que cuente en Progreso.'}</p>

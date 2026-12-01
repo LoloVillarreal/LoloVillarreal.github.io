@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { canCloseConfirmed, elapsedSeconds, formatSessionDuration, useElapsedSeconds, useGuidePosition } from './guide-position'
+import { canCloseConfirmed, elapsedSeconds, formatSessionDuration, useElapsedSeconds, useGuidePosition, workoutClockKey } from './guide-position'
+import { resetRest, useRestClock } from './rest-clock'
 
 const owner = 'training-test', key = 'la-guide:' + owner, date = '2026-11-12'
 const start = Date.parse(date + 'T23:59:50Z')
@@ -121,6 +122,40 @@ it('conserva las series al avanzar, pausar, minimizar y volver en otra pestaña'
   act(() => hook.result.current.setReader({date, index: 0}))
   act(() => expect(stale(date, start, 'rdl', {number: 1, kg: 20})).toBe(false))
   expect(hook.result.current.bookmark).not.toHaveProperty('setLog')
+})
+
+it('inicia el descanso únicamente al marcar una serie válida de un entreno en marcha', () => {
+  resetRest()
+  const timer = workoutClockKey({date, clock:{startedAt:start, elapsedMs:0, runningSince:start}})
+  const useSession = () => ({ guide:useGuidePosition(owner), rest:useRestClock(60,timer) })
+  let hook = renderHook(useSession)
+  act(() => hook.result.current.guide.setReader({date,index:0}))
+  const hip = 'hip-thrust'
+  const complete = (number:number, value=true) => hook.result.current.guide.completeSet(date,start,hip,number,value,75)
+  act(() => {
+    expect(complete(1)).toBe(false)
+    hook.result.current.guide.updateSet(date,start,hip,{number:1, kg:37.5, amount:11})
+    hook.result.current.guide.updateSet(date,start,hip,{number:2, amount:9})
+  })
+  expect(hook.result.current.rest.running).toBe(false)
+  act(() => expect(complete(1)).toBe(true))
+  expect(hook.result.current.rest).toMatchObject({running:true,remaining:75})
+  act(() => {vi.advanceTimersByTime(7000);expect(complete(1)).toBe(false)})
+  expect(hook.result.current.rest.remaining).toBe(68)
+  act(() => hook.result.current.guide.pause(date))
+  act(() => expect(complete(2)).toBe(true))
+  expect(hook.result.current.rest.remaining).toBe(68)
+  expect(hook.result.current.guide.bookmark?.setLog?.[hip]).toEqual([{number:1,kg:37.5,amount:11},{number:2,amount:9}])
+  hook.unmount()
+  hook = renderHook(useSession)
+  expect(hook.result.current.guide.bookmark?.completedSets?.[hip]).toEqual([1,2])
+  act(() => expect(complete(1,false)).toBe(true))
+  act(() => hook.result.current.guide.updateSet(date,start,hip,{number:2,kg:0}))
+  expect(hook.result.current.guide.bookmark?.completedSets).toBeUndefined()
+  expect(hook.result.current.rest.remaining).toBe(68)
+  act(() => hook.result.current.guide.finish(date,start))
+  act(() => expect(complete(1)).toBe(false))
+  expect(hook.result.current.rest.running).toBe(false)
 })
 
 it('la confirmación identifica todo el recibo y comprueba el borrador actual antes de retirarlo',()=>{

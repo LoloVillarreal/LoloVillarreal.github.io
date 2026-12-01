@@ -1,4 +1,4 @@
-import { useId, useMemo } from 'react'
+import { useId, useMemo, type ReactNode } from 'react'
 import { Award, CircleCheck, Clock3, Layers } from 'lucide-react'
 import type { Attendance } from './lib/attendance'
 import type { PerformedExercise } from './lib/workout-sets'
@@ -27,7 +27,7 @@ function LoggedSets({ exercise, name }: { exercise: PerformedExercise; name: str
   </dl>
 }
 
-export function WorkoutSummary({ entry, confirmedValues }: { entry: Attendance; confirmedValues?: Record<string, unknown> }) {
+export function WorkoutSummary({ entry, confirmedValues, repeat }: { entry: Attendance; confirmedValues?: Record<string, unknown>; repeat?: ReactNode }) {
   const headingId = useId()
   const strength = entry.type === 'strength'
   const names = entry.exerciseNames
@@ -50,6 +50,7 @@ export function WorkoutSummary({ entry, confirmedValues }: { entry: Attendance; 
     {series !== undefined && <dl className="summary-duration">
       <dt><Layers size={17} aria-hidden="true"/>Series anotadas</dt><dd className="summary-count">{series}</dd>
     </dl>}</div>
+    {repeat}
     <div>
       <h4>{strength ? 'Ejercicios de la rutina' : 'Actividad de cardio'}</h4>
       {names?.length

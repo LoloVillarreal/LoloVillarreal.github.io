@@ -16,3 +16,11 @@
 .rest-timer--compact [role=timer] { color:var(--text); font-size:.84rem; line-height:1.2; margin:0; font-variant-numeric:tabular-nums; }
 .rest-timer--compact .rest-status { margin:2px 0 0; color:var(--muted); font-size:.72rem; }
 .rest-timer--compact .rest-actions .icon-button { min-width:44px; height:44px; background:transparent; }
+@media (max-width:430px) {
+  .rest-timer--compact .rest-actions:has(.icon-button) .rest-toggle > span { display:none; }
+  .rest-timer--compact .rest-actions:has(.icon-button) .rest-toggle { padding-inline:4px; }
+  .rest-timer--compact .rest-extend { min-width:44px; padding-inline:4px; font-size:.75rem; }
+  .rest-timer--compact .rest-actions .icon-button { width:44px; min-height:44px; }
+  .session-tool-row:has(.rest-actions .icon-button) .exercise-weight-open { padding-inline:5px; }
+  .session-tool-row:has(.rest-actions .icon-button) .exercise-weight-open > svg { display:none; }
+}

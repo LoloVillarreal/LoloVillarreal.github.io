@@ -43,8 +43,8 @@
 .training-session-card .set-history-link svg{flex:none}
 .training-session-card .set-log-heading :is(h3,p){margin-block:0 3px}
 .training-session-card .set-log-heading h3{font-weight:700}
-.training-session-card .has-previous-sets tr > :first-child{width:2rem}
-.training-session-card .has-previous-sets tr > :last-child{width:33%}
+.training-session-card .has-previous-sets:not(.has-set-completion) tr > :first-child{width:2rem}
+.training-session-card .has-previous-sets:not(.has-set-completion) tr > :last-child{width:33%}
 .training-session .session-details{border-bottom:1px solid var(--line);margin:0;padding:0}
 .training-session .session-details summary{display:list-item;align-content:center;min-height:46px;cursor:pointer}
 .training-session .session-note-text{white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 12px}
