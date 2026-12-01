@@ -552,7 +552,7 @@ function SessionView({day,date,index,cardio,notes,preview,clock,pause,resume,dis
     </nav>}
     {exercise?<div className="card training-session-card">
       {count>1&&<div className="session-position-track" aria-hidden="true"><i style={{transform:`scaleX(${(step+1)/count})`}}/></div>}
-      <ExerciseHeading exercise={exercise} showRest={preview}/>
+      <ExerciseHeading key={'heading:'+exercise.id} exercise={exercise} showRest={preview}/>
       <div className="session-tool-row">
         <ExerciseWeightButton exerciseName={exercise.name} hevyId={exercise.hevyId} compact/>
         {!preview&&exercise.rest[1]>0&&<RestTimer key={exercise.id} seconds={exercise.rest[1]} workout={workoutClockKey({date,clock})} compact/>}

@@ -104,8 +104,13 @@ body:has(dialog[open]) #fitness-scroll { overflow:hidden; }
 .fitness-viewport > .main-dock button[aria-current="page"] { color: var(--bar-active); background: transparent; }
 .fitness-viewport > .main-dock button[aria-current="page"] { font-weight: 750; }
 .main-dock .dock-glyph { width: 42px; height: 26px; border-radius: 13px; display: grid; place-items: center; }
-.main-dock [aria-current="page"]:not(.dock-home) .dock-glyph { background: #ffffff23; }
-.glass .main-dock [aria-current="page"]:not(.dock-home) .dock-glyph { background: linear-gradient(130deg,#d9eaff,#eee0fa 72%,#f8e3ee); }
+.main-dock button:not(.dock-home) .dock-glyph { position:relative; isolation:isolate; }
+.main-dock button:not(.dock-home) .dock-glyph::before {
+  content:''; position:absolute; z-index:-1; inset:0; border-radius:inherit;
+  background:#ffffff23; opacity:0; pointer-events:none;
+}
+.main-dock button[aria-current="page"]:not(.dock-home) .dock-glyph::before { opacity:1; }
+.glass .main-dock button:not(.dock-home) .dock-glyph::before { background:linear-gradient(130deg,#d9eaff,#eee0fa 72%,#f8e3ee); }
 .fitness-viewport > .main-dock svg { width: 20px; height: 20px; stroke-width: 1.8; }
 .main-dock .dock-label { white-space:nowrap; text-align:center; letter-spacing:-.02em; }
 .dock-current { display:none; }
@@ -147,31 +152,59 @@ body:has(dialog[open]) #fitness-scroll { overflow:hidden; }
 .glass .main-dock .dock-home[aria-current="page"] .dock-glyph { background: linear-gradient(145deg,#d7eeff,#ebe1ff); border-color: #b1bede; }
 .fitness-viewport > .main-dock .dock-home svg { width: 25px; height: 25px; stroke-width: 2; }
 .fitness-viewport > .main-dock button:focus-visible { outline: 2px solid var(--bar-active); outline-offset: -2px; }
+.main-dock .dock-home:focus-visible .dock-glyph { outline:2px solid var(--home-ink); outline-offset:-4px; }
+
+@media (prefers-reduced-motion:no-preference) {
+  .fitness-viewport:not([data-economize]) .main-dock button:not(.dock-home) .dock-glyph::before {
+    transform:scale(.8);
+    transition:opacity var(--motion-enter) ease-out, transform var(--motion-enter) var(--motion-out);
+  }
+  .fitness-viewport:not([data-economize]) .main-dock button[aria-current=page]:not(.dock-home) .dock-glyph::before { transform:none; }
+  .fitness-viewport:not([data-economize]) .main-dock .dock-glyph svg { transition:transform var(--motion-touch) var(--motion-out); }
+  .fitness-viewport:not([data-economize]) .main-dock button:active .dock-glyph svg { transform:scale(.88); }
+}
 
 /* A soft ring around Home. Only this small layer moves; the button stays still. */
 @supports ((mask-image: radial-gradient(black, transparent)) or (-webkit-mask-image: radial-gradient(black, transparent))) {
-  .main-dock .dock-home .dock-glyph::before {
+  .main-dock .dock-home .dock-glyph { --aura-color:conic-gradient(from 28deg,#76c9ff,#a79cf6,#f595ca,#ffbd89,#7cd9ce,#76c9ff); }
+  .main-dock .dock-home .dock-glyph::before,
+  .main-dock .dock-home .dock-glyph::after {
     content: '';
     position: absolute;
     inset: -5px;
     border-radius: 50%;
     pointer-events: none;
-    background: conic-gradient(from 26deg, #76c9ff, #a19af6, #f595ca, #ffbd89, #7cd9ce, #76c9ff);
+    background:var(--aura-color);
     --aura-ring: radial-gradient(circle closest-side, transparent calc(100% - 9px), #000 calc(100% - 7px), #0008 calc(100% - 5px), transparent 100%);
     -webkit-mask-image: var(--aura-ring);
     mask-image: var(--aura-ring);
     opacity: .25;
   }
-  .main-dock .dock-home[aria-current="page"] .dock-glyph::before { opacity:.9; }
-  @media (prefers-reduced-motion: no-preference) {
-    .main-dock:not([data-economize]) .dock-home[aria-current="page"] .dock-glyph::before { animation: home-aura 10s linear infinite; }
+  .main-dock .dock-home .dock-glyph::after {
+    --aura-ring:radial-gradient(circle closest-side,transparent 76%,#0005 88%,#000 94%,transparent 100%);
+    opacity:0;
   }
-  @media (prefers-reduced-data: reduce), (update: slow), (forced-colors: active) {
-    .main-dock .dock-home .dock-glyph::before { content: none; animation: none; }
+  .main-dock .dock-home[aria-current="page"] .dock-glyph::before { opacity:.85; }
+  @media (prefers-reduced-motion: no-preference) {
+    .fitness-viewport:not([data-economize]) .main-dock .dock-home[aria-current=page] .dock-glyph::before { animation:home-aura 4.8s linear 2; }
+    .fitness-viewport:not([data-economize]) .main-dock .dock-home[aria-current=page] .dock-glyph::after { animation:home-halo 900ms ease-out; }
   }
 }
 @keyframes home-aura {
-  0% { transform: rotate(0turn); }
-  50% { transform: rotate(.5turn) scale(1.035); }
-  100% { transform: rotate(1turn); }
+  from { transform:rotate(0turn); }
+  50% { transform:rotate(.5turn); opacity:1; }
+  to { transform:rotate(1turn); }
+}
+@keyframes home-halo {
+  from { transform:scale(.86); opacity:.15; }
+  38% { opacity:.68; }
+  to { transform:scale(1.045); opacity:0; }
+}
+@media (prefers-reduced-data:reduce), (update:slow), (forced-colors:active) {
+  .main-dock .dock-glyph::before,.main-dock .dock-glyph::after,.main-dock .dock-glyph svg { animation:none !important; transition:none !important; }
+  .main-dock .dock-home .dock-glyph::after { content:none; }
+}
+@media (forced-colors:active) {
+  .main-dock .dock-home .dock-glyph::before { content:none; }
+  .main-dock button[aria-current=page] .dock-glyph { outline:1px solid Highlight; }
 }

@@ -1,5 +1,5 @@
 import { weightFormat as number } from './lib/weight-format'
-import { useMemo, useRef, useState, type CSSProperties, type Dispatch, type SetStateAction } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type Dispatch, type SetStateAction } from 'react'
 import { flushSync } from 'react-dom'
 import { Check, ChevronDown, Minus, Plus, RotateCcw, SlidersHorizontal, X } from 'lucide-react'
 import BarbellDrawing from './BarbellDrawing'
@@ -35,6 +35,12 @@ export default function BarbellCalculator({setup,setSetup,gym}:{
   const perSide=loaded.reduce((sum,{weight,count})=>sum+weight*count,0)
   const total=barKg===null?null:barKg+2*perSide
   const [editWeight,setEditWeight]=useState(false)
+  const [plateAction,setPlateAction]=useState<{ id:number; weight:number; change:1|-1 }>()
+  useEffect(()=>{
+    if(!plateAction)return
+    const timer=window.setTimeout(()=>setPlateAction(action=>action===plateAction?undefined:action),300)
+    return ()=>window.clearTimeout(timer)
+  },[plateAction])
   const selector=useRef<HTMLDialogElement>(null),trigger=useRef<HTMLButtonElement>(null)
   const input=useRef<HTMLInputElement>(null),requestWeight=useRef(false)
   const hasTarget=setup.target.trim()!==''
@@ -47,7 +53,11 @@ export default function BarbellCalculator({setup,setSetup,gym}:{
   }
 
   function changePlate(weight:number,change:1|-1) {
-    setSetup(s=>({...s,manual:true,counts:{...counts,[weight]:Math.max(0,Math.min(limit?.[weight]??Infinity,(counts[weight]??0)+change))}}))
+    const previous=counts[weight]??0
+    const next=Math.max(0,Math.min(limit?.[weight]??Infinity,previous+change))
+    if(next===previous)return
+    setSetup(s=>({...s,manual:true,counts:{...counts,[weight]:next}}))
+    setPlateAction(action=>({id:(action?.id??0)+1,weight,change}))
   }
   function selectBar(id:string,mass:number|null) {
     requestWeight.current=mass===null
@@ -86,7 +96,11 @@ export default function BarbellCalculator({setup,setSetup,gym}:{
         <p className="bar-plate-answer"><strong>Por lado</strong><span>{loaded.length
           ? loaded.map(plate=>`${plate.count} × ${kg(plate.weight)}`).join(' + ')
           : 'Sin discos'}</span></p>
-        <BarbellDrawing shape={bar.shape} plates={loaded}/>
+        <div className="bar-stage-figure">
+          {plateAction&&<i key={plateAction.id} className="bar-load-cue" data-change={plateAction.change} aria-hidden="true"
+            style={{'--load-color':colors[plateAction.weight]} as CSSProperties}/>}
+          <BarbellDrawing shape={bar.shape} plates={loaded}/>
+        </div>
       </div>
       <div className="bar-breakdown"><span>{barKg===null?'Peso de barra pendiente':<><b>{kg(barKg)}</b> de barra</>}</span><Plus size={14} aria-hidden="true"/><span><b>{kg(2*perSide)}</b> de discos</span></div>
       {limit&&approximate&&<p className="gym-load-hint">Con tus discos puedes montar {kg(total!)} sin pasar el objetivo.</p>}
@@ -109,7 +123,9 @@ export default function BarbellCalculator({setup,setSetup,gym}:{
         <button type="button" key={weight} id={'add-plate-'+weight} className="plate-tile" style={{'--plate-color':color} as CSSProperties}
           disabled={!!limit&&count>=limit[weight]}
           aria-label={'Añadir dos discos de '+kg(weight)} onClick={()=>changePlate(weight,1)}>
-          <span className="plate-face" aria-hidden="true"><i/><span className="plate-plus"><Plus size={10} strokeWidth={3}/></span></span>
+          <span className="plate-face" aria-hidden="true"><i/><span className="plate-plus"><Plus size={10} strokeWidth={3}/></span>
+            {plateAction?.weight===weight&&plateAction.change===1&&<span key={plateAction.id} className="plate-tap-cue"/>}
+          </span>
           <strong>{kg(weight)}</strong>{limit?<small>{count} / {limit[weight]} pares</small>:count>0&&<small aria-hidden="true">×{count} por lado</small>}
         </button>)}</div>
       {loaded.length>0&&<div className="plate-inventory">

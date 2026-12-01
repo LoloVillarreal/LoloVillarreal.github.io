@@ -25,9 +25,20 @@
 .session-exercise-index small{margin-left:auto;color:var(--muted)}
 .session-position-track{height:3px;overflow:hidden;margin:0 0 8px;border-radius:4px;background:var(--line)}
 .session-position-track i{display:block;height:100%;background:var(--olive);transform-origin:left}
-@media(prefers-reduced-motion:no-preference){
-  .session-position-track i{transition:transform 180ms ease-out}
-  .session-index-toggle svg{transition:transform 150ms ease-out}
+@keyframes workout-exercise-arrive {
+  from { opacity:.8; transform:translateY(3px); }
+  to { opacity:1; transform:translateY(0); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :where(.fitness-viewport:not([data-economize])) .session-position-track i { transition:transform 220ms cubic-bezier(.2,.8,.2,1); }
+  :where(.fitness-viewport:not([data-economize])) .session-index-toggle svg { transition:transform 150ms ease-out; }
+  :where(.fitness-viewport:not([data-economize])) .training-session-card .guided-top {
+    animation:workout-exercise-arrive 170ms cubic-bezier(.2,.8,.2,1);
+  }
+}
+@media (prefers-reduced-data: reduce), (update: slow) {
+  .session-position-track i,.session-index-toggle svg { transition:none; }
+  .training-session-card .guided-top { animation:none; }
 }
 .training-session-card{padding:clamp(10px,3vw,16px)}
 .training-session-card .training-session-dose{

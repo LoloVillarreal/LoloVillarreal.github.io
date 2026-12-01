@@ -16,6 +16,24 @@
 .rest-timer--compact [role=timer] { color:var(--text); font-size:.84rem; line-height:1.2; margin:0; font-variant-numeric:tabular-nums; }
 .rest-timer--compact .rest-status { margin:2px 0 0; color:var(--muted); font-size:.72rem; }
 .rest-timer--compact .rest-actions .icon-button { min-width:44px; height:44px; background:transparent; }
+.rest-main-action { position:relative; }
+@keyframes rest-clock-signal {
+  from { opacity:0; transform:scale(.96); }
+  28% { opacity:.64; }
+  to { opacity:0; transform:scale(1.07); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :where(.fitness-viewport:not([data-economize])) .rest-timer[data-rest-signal=running] .rest-main-action::before,
+  :where(.fitness-viewport:not([data-economize])) .rest-timer[data-rest-signal=finished] .rest-main-action::after {
+    content:''; position:absolute; inset:0; pointer-events:none;
+    border:2px solid var(--olive); border-radius:inherit;
+    opacity:0; animation:rest-clock-signal 300ms ease-out;
+  }
+}
+@media (prefers-reduced-data: reduce), (update: slow), (forced-colors: active) {
+  .rest-timer[data-rest-signal] .rest-main-action::before,
+  .rest-timer[data-rest-signal] .rest-main-action::after { content:none; animation:none; }
+}
 @media (max-width:430px) {
   .rest-timer--compact .rest-actions:has(.icon-button) .rest-toggle > span { display:none; }
   .rest-timer--compact .rest-actions:has(.icon-button) .rest-toggle { padding-inline:4px; }

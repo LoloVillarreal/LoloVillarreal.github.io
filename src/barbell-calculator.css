@@ -28,7 +28,15 @@
 }
 .bar-plate-answer strong { color:var(--olive); }
 .bar-plate-answer > span { min-width:0; overflow-wrap:anywhere; }
-.bar-stage-art > svg { max-width:440px; max-height:125px; margin:0 auto; }
+.bar-stage-figure { position:relative; isolation:isolate; max-width:440px; margin:0 auto; }
+.bar-stage-figure > svg { max-height:125px; }
+.bar-load-cue,.plate-tap-cue { display:none; position:absolute; pointer-events:none; opacity:0; }
+.bar-load-cue {
+  z-index:-1; inset:6% 3%;
+  background:radial-gradient(ellipse at 23% 50%,var(--load-color),transparent 40%),
+    radial-gradient(ellipse at 77% 50%,var(--load-color),transparent 40%);
+}
+.plate-tap-cue { inset:-3px; border:2px solid currentColor; border-radius:50%; }
 .bar-breakdown { display:flex; align-items:center; flex-wrap:wrap; justify-content:center; gap:7px; border-top:1px solid var(--line); padding:7px 10px 0; font-size:.77rem; color:var(--muted); }
 .bar-breakdown b { color:var(--text); }
 .bar-stage .bar-adjust { display:flex; gap:6px; align-items:center; justify-content:center; margin:0 auto; min-height:44px; border:0; background:transparent; color:var(--olive); font-size:12px; font-weight:650; }
@@ -99,6 +107,33 @@ body:has(.bar-picker-dialog[open]) { overflow:hidden; }
 .bar-mini-bg { display:grid; align-items:center; min-height:33px; border-radius:6px; background:var(--surface2); }
 .bar-picker-check { position:absolute; top:4px; right:4px; width:17px; height:17px; padding:2px; border-radius:50%; color:var(--on-accent); background:var(--olive); }
 @media (min-width:520px){.bar-picker-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media (min-width:760px){.bar-workbench{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.bar-goal{grid-column:1 / -1}.bar-stage-art{padding-block:16px 7px}.bar-stage-art > svg{max-height:160px}}
+@media (min-width:760px){.bar-workbench{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.bar-goal{grid-column:1 / -1}.bar-stage-art{padding-block:16px 7px}.bar-stage-figure > svg{max-height:160px}}
 @media (hover:hover){.plate-tile:hover,.bar-picker-grid button:hover {border-color:var(--olive);background:var(--bar-tint)}}
-@media (prefers-reduced-motion:no-preference){.plate-face{transition:transform 140ms ease-out}.plate-tile:active .plate-face{transform:translateY(2px) scale(.94)}}
+@media (prefers-reduced-motion:no-preference) {
+  .plate-face,.plate-inventory-row button svg { transition:transform var(--motion-touch,115ms) var(--motion-out,ease-out); }
+  .plate-tile:active .plate-face { transform:scale(.94); }
+  .plate-inventory-row button:active svg { transform:scale(.86); }
+  .bar-load-cue,.plate-tap-cue { display:block; }
+  .bar-load-cue { animation:bar-load-reveal 260ms var(--motion-out,ease-out) both; }
+  .bar-load-cue[data-change='-1'] { animation-name:bar-load-release; }
+  .plate-tap-cue { animation:plate-tap 220ms var(--motion-out,ease-out) both; }
+}
+@keyframes bar-load-reveal {
+  from { opacity:.48; transform:scale(.97); }
+  to { opacity:0; transform:scale(1.02); }
+}
+@keyframes bar-load-release {
+  from { opacity:.4; transform:scale(1.02); }
+  to { opacity:0; transform:scale(.98); }
+}
+@keyframes plate-tap {
+  from { opacity:.6; transform:scale(.86); }
+  to { opacity:0; transform:scale(1.18); }
+}
+body:has(.fitness-viewport[data-economize]) :is(.bar-load-cue,.plate-tap-cue) { display:none; animation:none; }
+body:has(.fitness-viewport[data-economize]) :is(.plate-face,.plate-inventory-row button svg) { transition:none; transform:none; }
+@media (prefers-reduced-data:reduce),(update:slow) {
+  .bar-load-cue,.plate-tap-cue { display:none; animation:none; }
+  .plate-face,.plate-tile:active .plate-face,.plate-inventory-row button:active svg { transition:none; transform:none; }
+}
+@media (forced-colors:active) { .bar-load-cue,.plate-tap-cue { display:none; animation:none; } }

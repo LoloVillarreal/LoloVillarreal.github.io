@@ -132,9 +132,8 @@ input[type='checkbox'] { min-height: auto; }
 .toast { bottom: calc(112px + env(safe-area-inset-bottom)); border-radius: 20px; padding: 14px 18px; font-size: 13px; }
 .offline-banner, .update-banner { border-radius: 18px; margin: 0 0 20px; top: calc(8px + env(safe-area-inset-top)); padding: 12px 14px; }
 @media (prefers-reduced-motion: no-preference) {
-  .day-choice-options,.day-choice-preview,.cardio-picker,.week-plan-dialog[open] { animation: fitness-reveal 150ms ease-out; }
-  .choice-preview-toggle svg,.main-dock .dock-glyph { transition: transform 140ms ease-out, background-color 140ms ease-out; }
-  .app-shell .koala-logo { animation-iteration-count: 1; }
+  .fitness-viewport:not([data-economize]) :is(.day-choice-options,.day-choice-preview,.cardio-picker) { animation: fitness-reveal 150ms ease-out; }
+  .choice-preview-toggle svg { transition: transform 140ms ease-out; }
 }
 @keyframes fitness-reveal { from { opacity: .75; transform: translateY(3px); } to { opacity: 1; transform: none; } }
 @media (hover: hover) {

@@ -81,6 +81,7 @@ function SetRow({ row, previous, showPrevious, unit, loadLabel, last, perSide, o
   const [feedback, setFeedback] = useState('')
   const [copied, setCopied] = useState(false)
   const [completionError, setCompletionError] = useState('')
+  const [completionPulse, setCompletionPulse] = useState(0)
   const weight = previous?.kg !== undefined ? `${String(previous.kg).replace('.', ',')} kg${loadLabel==='Peso'?'':' de '+loadLabel.toLocaleLowerCase('es')}` : ''
   const suffix = {Repeticiones:'reps', Segundos:'s', Metros:'m'}[unit]
   const amount = previous?.amount !== undefined ? `${previous.amount} ${suffix}${perSide ? ' por lado' : ''}` : ''
@@ -115,9 +116,9 @@ function SetRow({ row, previous, showPrevious, unit, loadLabel, last, perSide, o
     <td><SetField key={amount ? copies : 0} label={`${unit}, serie ${row.number}`} last={last} value={row.amount} disabled={disabled}
       onChange={amount => edit({ ...row, amount })}/></td>
     {showPrevious && <td className="set-reference">
-      {previous ? <button type="button" className="set-reference-copy" disabled={disabled} onClick={copy}
+      {previous ? <button type="button" className="set-reference-copy" data-copied={copied || undefined} disabled={disabled} onClick={copy}
         aria-label={[`Copiar serie ${row.number}`, weight, amount].filter(Boolean).join(', ')}>
-        {copied ? <Check size={15} aria-hidden="true"/> : <Copy size={15} aria-hidden="true"/>}
+        {copied ? <Check key={copies} className="set-acknowledge" size={15} aria-hidden="true"/> : <Copy size={15} aria-hidden="true"/>}
         <span>{weight && <span>{weight}</span>}{amount && <span>{amount}</span>}</span>
       </button> : <span className="set-reference-empty" aria-label="Sin serie anterior">—</span>}
       <span role="status" className={copied ? 'sr-only' : 'set-field-error'}>{feedback}</span>
@@ -128,9 +129,11 @@ function SetRow({ row, previous, showPrevious, unit, loadLabel, last, perSide, o
         onClick={event => {
           const invalid = event.currentTarget.closest('tr')?.querySelector<HTMLInputElement>('input[aria-invalid=true]')
           if (!complete && invalid) return invalid.focus()
-          setCompletionError(onComplete(row.number, !complete) ? '' : 'No se pudo actualizar la serie.')
+          const saved = onComplete(row.number, !complete)
+          setCompletionError(saved ? '' : 'No se pudo actualizar la serie.')
+          if (saved && !complete) setCompletionPulse(pulse => pulse + 1)
         }}>
-        <Check size={18} aria-hidden="true"/>
+        <Check key={completionPulse} className={complete && completionPulse ? 'set-acknowledge' : undefined} size={18} aria-hidden="true"/>
       </button>
       {completionError && <span role="status" className="sr-only">{completionError}</span>}
     </td>}

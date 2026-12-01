@@ -16,6 +16,7 @@
 .trend-marker { fill:var(--surface); stroke:var(--olive); stroke-width:2.5; }
 .trend-marker-rest { stroke-width:1.75; }
 .trend-marker-line { stroke:var(--muted); stroke-dasharray:2 4; stroke-width:1; }
+.trend-marker-cue { display:none; fill:none; stroke:var(--olive); stroke-width:2; opacity:0; pointer-events:none; }
 .trend-date-range { padding-inline-start:3rem; margin:.25rem 0 .45rem; }
 .trend-point-selector { display:grid; grid-template-columns:44px minmax(0,1fr) 44px; align-items:center; gap:.4rem; border-top:1px solid var(--line); padding-top:.35rem; }
 .trend-point-selector button { display:grid; place-items:center; width:44px; min-height:44px; border:0; border-radius:12px; color:var(--text); background:var(--surface2); }
@@ -31,3 +32,14 @@
 .progress-trend .trend-goal { stroke: var(--coral); stroke-width: 1.5; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; }
 .progress-trend .trend-open-date { display: block; min-height: 44px; margin-inline: auto; }
 .progress-trend .trend-goal-difference { text-align: center; margin: 6px 0 0; }
+@media (prefers-reduced-motion:no-preference) {
+  .trend-marker-cue { display:block; transform-box:fill-box; transform-origin:center; animation:trend-marker-confirm 250ms var(--motion-out,ease-out) both; }
+}
+@keyframes trend-marker-confirm {
+  from { opacity:.62; transform:scale(.86); }
+  to { opacity:0; transform:scale(1.7); }
+}
+body:has(.fitness-viewport[data-economize]) .trend-marker-cue { display:none; animation:none; }
+@media (prefers-reduced-data:reduce),(update:slow),(forced-colors:active) {
+  .trend-marker-cue { display:none; animation:none; }
+}

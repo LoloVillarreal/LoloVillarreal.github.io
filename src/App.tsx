@@ -234,7 +234,8 @@ function Workspace(){
   }
   const emergencyCopy=()=>download(backupJson({schemaVersion:2,exportedAt:new Date().toISOString(),workoutLogs,cardioLogs,progressLogs,mealChecks:checks,settings,localState:storage.values}),'plan-la-recuperacion.json')
   const themeControl=<ThemeControl theme={theme} onChange={next=>saveSettings(v=>({...v,theme:next,darkMode:next==='dark'}))}/>
-  if(!account.session)return <div className="access-shell"><header><Koala/><div><p className="brand-signature"><b>Plan</b> Lolo &amp; alexia</p><h1>{route==='#prueba-gimnasio'?'Práctica de gimnasio':'Tu espacio personal'}</h1></div>{themeControl}</header><RememberedGifShelf online={online}/><AccountPanel practice={route==='#prueba-gimnasio'}/></div>
+  const economize=!online||limitedData||undefined
+  if(!account.session)return <div className="access-shell" data-economize={economize}><header><Koala/><div><p className="brand-signature"><b>Plan</b> Lolo &amp; alexia</p><h1>{route==='#prueba-gimnasio'?'Práctica de gimnasio':'Tu espacio personal'}</h1></div>{themeControl}</header><RememberedGifShelf online={online}/><AccountPanel practice={route==='#prueba-gimnasio'}/></div>
   const blockedUpdate=trainingDirty||policeUpdateBlocked||storage.saving||account.saving||!!storage.error||!!account.error
   const serviceNotice=<>
     {!online&&<div className="offline-banner"><WifiOff size={16}/>Sin conexión. Para guardar en tu cuenta necesitas internet.</div>}
@@ -269,7 +270,7 @@ function Workspace(){
   const cacheMessage=cacheReady?'Guía disponible sin conexión':cacheError||!('serviceWorker' in navigator)?'Guía disponible con conexión':'Preparando la guía para usarla sin conexión…'
   return <WorkoutScreenAwake enabled={settings.keepWorkoutScreenOn===true} inWorkout={workoutScreenOpen}
     onChange={enabled=>saveSettings(value=>({...value,keepWorkoutScreenOn:enabled}))}>
-    <ExerciseWeightProvider value={exerciseCalculator}><div className="fitness-viewport" data-economize={!online||limitedData||undefined} style={keyboardHeight ? {height:keyboardHeight} : undefined}>
+    <ExerciseWeightProvider value={exerciseCalculator}><div className="fitness-viewport" data-economize={economize} data-section={section} style={keyboardHeight ? {height:keyboardHeight} : undefined}>
     <div id="fitness-scroll"><div className="app-shell">
     {serviceNotice}
     {section==='more'&&loadError&&<div className="save-state" role="status">
@@ -300,8 +301,7 @@ function Workspace(){
     {toast&&<div className="toast" role="status">{toast}</div>}
     {floatingWorkout&&<WorkoutReturn workout={floatingWorkout} typing={keyboardHeight!==undefined}
       onResume={()=>startTraining(floatingWorkout.date,floatingWorkout.index)}/>}
-    <nav className="bottom-nav main-dock" aria-label="Navegación principal" hidden={keyboardHeight!==undefined}
-      data-economize={!online||limitedData||undefined}>
+    <nav className="bottom-nav main-dock" aria-label="Navegación principal" hidden={keyboardHeight!==undefined}>
       {dockSections.map(([id,label,Icon])=>
         <button key={id} type="button" aria-label={label} className={id==='home'?'dock-home':undefined}
           aria-current={id===section?'page':undefined}
